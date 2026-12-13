@@ -3,7 +3,7 @@
 一次提问（含它的澄清往返）对应一个 ticket，也是 LangGraph 的 thread_id；会话只保存
 上一轮已解析意图（qa_conversation），不靠 thread 记忆，所以每次新提问都是新的 thread，
 澄清次数、重生成次数天然按提问重新计数。
-端到端 30 秒是硬上限：超时后补写一条 error 留痕，晚到的结果不展示。
+端到端 30 秒是硬上限：超时或编排里出现未预料的异常，都会补写一条 error 留痕，晚到的结果不展示。
 """
 
 import asyncio
@@ -13,19 +13,24 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+import structlog
 from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.types import Command
+from structlog.contextvars import bound_contextvars
 
 from askdata.answer.checks import Finding, QueryResult
 from askdata.answer.compose import Answer
 from askdata.answer.evidence import Evidence
 from askdata.graph.flow import Flow
-from askdata.graph.state import END_TO_END_TIMEOUT_S, Deps, LlmRecord, TurnState, TurnStatus
+from askdata.graph.state import END_TO_END_TIMEOUT_S, Deps, TurnState, TurnStatus
+from askdata.graph.steps import Step
 from askdata.graph.trace import write_trace
 from askdata.intent.models import Clarification, Decision, QueryIntent, ResolvedTime
 from askdata.parsing.clarify import ClarifyChoiceError
 from askdata.security.builder import build_context
 from askdata.store.masking import MaskingError
+
+log = structlog.get_logger(__name__)
 
 # 阶段回调：节点名与该节点的状态更新。前端的阶段进度由它驱动
 StageCallback = Callable[[str, dict[str, Any]], Awaitable[None]]
@@ -61,7 +66,7 @@ class TurnResult:
     findings: tuple[Finding, ...]
     answer: Answer | None
     evidence: Evidence | None
-    llm_calls: tuple[LlmRecord, ...]
+    steps: tuple[Step, ...]
     timings_ms: dict[str, float]
 
 
@@ -87,7 +92,7 @@ def _to_result(ticket: str, values: dict[str, Any]) -> TurnResult:
         findings=tuple(values.get("findings", ())),
         answer=values.get("answer"),
         evidence=values.get("evidence"),
-        llm_calls=tuple(values.get("llm_calls", ())),
+        steps=tuple(values.get("steps", ())),
         timings_ms=dict(values.get("timings", {})),
     )
 
@@ -133,7 +138,7 @@ class TurnRunner:
             "asked_at": asked_at,
             "clarify_count": 0,
             "llm_attempts": 0,
-            "llm_calls": [],
+            "steps": [],
             "timings": {},
         }
         return await self._drive(ticket, initial, on_stage=on_stage)
@@ -172,7 +177,9 @@ class TurnRunner:
             self._deps.index.contract.version,
             security,
         )
-        return _to_result(ticket, values)
+        result = _to_result(ticket, values)
+        self._log_done(result)
+        return result
 
     async def pending(self, ticket: str) -> PendingClarify | None:
         """该提问当前是否在等澄清回答。"""
@@ -208,29 +215,68 @@ class TurnRunner:
     ) -> TurnResult:
         config = self._config(ticket)
         base = dict(payload) if isinstance(payload, dict) else dict(known or {})
-        try:
-            async with asyncio.timeout(END_TO_END_TIMEOUT_S):
-                async for chunk in self._app.astream(payload, config, stream_mode="updates"):
-                    for node, update in chunk.items():
-                        if on_stage is not None and node in _REPORTED_NODES and update:
-                            await on_stage(node, update)
-        except TimeoutError:
+        with bound_contextvars(
+            ticket=ticket, conversation_id=base["conversation_id"], user_id=base["user_id"]
+        ):
+            try:
+                async with asyncio.timeout(END_TO_END_TIMEOUT_S):
+                    async for chunk in self._app.astream(payload, config, stream_mode="updates"):
+                        for node, update in chunk.items():
+                            if on_stage is not None and node in _REPORTED_NODES and update:
+                                await on_stage(node, update)
+            except TimeoutError:
+                return await self._fail(ticket, base, known, "end_to_end_timeout", True)
+            except Exception as exc:
+                # 编排里没有预料到的异常：不让它只落在服务日志里，补写一条 error 留痕
+                log.exception("turn_failed")
+                return await self._fail(
+                    ticket, base, known, "internal", False, f"{type(exc).__name__}: {exc}"
+                )
             snapshot = await self._app.aget_state(config)
-            values = {**base, **snapshot.values}
-            values |= {
-                "status": "error",
-                "error_code": "end_to_end_timeout",
-                "detail": f"超过 {END_TO_END_TIMEOUT_S:g} 秒",
-            }
-            security = build_context(
-                values["user_id"], self._deps.directory, self._deps.index.contract
-            )
-            await write_trace(
-                self._deps.app_pool,
-                values,  # type: ignore[arg-type]
-                self._deps.index.contract.version,
-                security,
-            )
-            return _to_result(ticket, values)
-        snapshot = await self._app.aget_state(config)
-        return _to_result(ticket, dict(snapshot.values))
+            result = _to_result(ticket, dict(snapshot.values))
+            self._log_done(result)
+            return result
+
+    async def _fail(
+        self,
+        ticket: str,
+        base: dict[str, Any],
+        known: dict[str, Any] | None,
+        code: str,
+        timed_out: bool,
+        detail: str | None = None,
+    ) -> TurnResult:
+        """编排没有走完：以最后一个检查点的状态补写 error 留痕。已完成的步骤保留。"""
+        snapshot = await self._app.aget_state(self._config(ticket))
+        values = {**base, **snapshot.values}
+        if known is not None and values.get("turn_id") == known.get("turn_id"):
+            # 澄清恢复后在换新轮次编号之前就失败：不能覆盖被澄清的那一轮
+            values |= {"turn_id": str(uuid.uuid4()), "resumed_from": known["turn_id"]}
+        if timed_out:
+            running = "、".join(snapshot.next) or "未知"
+            detail = f"超过 {END_TO_END_TIMEOUT_S:g} 秒，中断时待执行的节点：{running}"
+        values |= {"status": "error", "error_code": code, "detail": detail}
+        security = build_context(values["user_id"], self._deps.directory, self._deps.index.contract)
+        await write_trace(
+            self._deps.app_pool,
+            values,  # type: ignore[arg-type]
+            self._deps.index.contract.version,
+            security,
+        )
+        result = _to_result(ticket, values)
+        self._log_done(result)
+        return result
+
+    @staticmethod
+    def _log_done(result: TurnResult) -> None:
+        """每轮一行结束日志，带 turn_id 与终态，用于从服务日志定位到留痕。"""
+        log.info(
+            "turn_done",
+            turn_id=result.turn_id,
+            status=result.status,
+            parser=result.parser,
+            error_code=result.error_code,
+            refuse_reason=result.refuse_reason,
+            llm_calls=sum(1 for s in result.steps if s.kind == "llm"),
+            timings_ms=result.timings_ms,
+        )

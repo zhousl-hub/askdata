@@ -125,6 +125,10 @@ class Mapper:
         self._cfg = config or MapperConfig()
         self._all_lines = tuple(line.line for line in contract.lines)
 
+    @property
+    def embed_model(self) -> str:
+        return self._embedder.model
+
     @staticmethod
     def _entries(contract: Contract, dictionary: ValueDictionary) -> list[LexiconEntry]:
         return entries_from_contract(contract) + entries_from_values(contract, dictionary)

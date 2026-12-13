@@ -34,6 +34,19 @@ interface Category {
 
 type Replay = Record<string, unknown>
 
+type Step = {
+  id: string
+  seq: number
+  kind: string
+  name: string
+  duration_ms: number
+  ok: boolean
+  error: string | null
+  data: Record<string, unknown>
+}
+
+type TicketTurn = { turn_id: string; asked_at: string; status: string; error_code: string | null }
+
 const STATE_TITLE: Record<string, string> = {
   open: '待归类',
   classified: '已归类',
@@ -278,6 +291,38 @@ function ReplayView({ user, turnId, setTurnId }: { user: string; turnId: string;
             {data.refuse_reason ? ` · 拒答原因 ${String(data.refuse_reason)}` : ''}
             {data.error_code ? ` · 错误 ${String(data.error_code)}` : ''}
           </div>
+          {data.detail != null && (
+            <div className="error" data-testid="replay-detail">
+              {String(data.detail)}
+            </div>
+          )}
+          {(data.ticket_turns as TicketTurn[]).length > 1 && (
+            <div className="muted" data-testid="replay-ticket">
+              同一次提问的轮次：
+              {(data.ticket_turns as TicketTurn[]).map((t) => (
+                <button key={t.turn_id} className="ghost" onClick={() => setTurnId(t.turn_id)}>
+                  {t.turn_id === turnId ? '当前' : t.turn_id.slice(0, 8)} {t.status}
+                </button>
+              ))}
+            </div>
+          )}
+          {(data.steps as Step[]).length > 0 && (
+            <>
+              <h4>过程步骤</h4>
+              <ol data-testid="replay-steps">
+                {(data.steps as Step[]).map((st) => (
+                  <li key={st.id}>
+                    <details>
+                      <summary>
+                        {st.kind} · {st.name} · {st.duration_ms} ms · {st.ok ? '成功' : `失败：${st.error}`}
+                      </summary>
+                      <pre>{JSON.stringify(st.data, null, 1)}</pre>
+                    </details>
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
           {data.expanded_sql != null && (
             <>
               <h4>展开 SQL</h4>

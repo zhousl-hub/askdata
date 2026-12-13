@@ -657,8 +657,27 @@ create table qa_trace (
     refuse_reason      text,
     error_code         text,
     latency_ms         jsonb not null,             -- 按节点记录
-    llm_tokens         jsonb,
-    evidence           jsonb                       -- answered 才有，见 2.8；不含结果行
+    llm_tokens         jsonb,                      -- 模型调用次数与 token 合计 {calls, prompt, completion}，缺用量为 null
+    evidence           jsonb,                      -- answered 才有，见 2.8；不含结果行
+    ticket             text,                       -- 一次提问（含澄清往返）的编号，见 07 第一章
+    resumed_from       text,                       -- 澄清后继续的轮次指向被澄清的那一轮
+    detail             text,                       -- refused 与 error 的失败说明
+    steps              jsonb not null default '[]' -- 外部调用步骤，结构见 07 的 2.3；不含结果行
+);
+create index ix_qa_trace_ticket on qa_trace (ticket);
+
+-- 合同发布记录：每次构建索引一条，见 07 的 3.2
+create table contract_release (
+    id              bigserial primary key,
+    contract_version text not null,
+    content_hash    text not null,
+    released_at     timestamptz not null default now(),
+    member_digests  jsonb not null,               -- 线.类别.成员名 到定义摘要
+    changes         jsonb not null,               -- 相对上一条发布的 added、removed、changed
+    term_count      integer not null,
+    vector_count    integer not null,
+    embedding_model text not null,
+    build_ms        integer not null
 );
 
 create table qa_feedback (

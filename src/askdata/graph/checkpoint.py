@@ -25,6 +25,7 @@ _STATE_MODULES = (
     "askdata.compile.models",
     "askdata.compile.post",
     "askdata.graph.state",
+    "askdata.graph.steps",
     "askdata.intent.models",
     "askdata.intent.validate",
     "askdata.mapping.candidates",

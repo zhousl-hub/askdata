@@ -16,6 +16,7 @@ from psycopg_pool import AsyncConnectionPool
 from pydantic import BaseModel
 
 from askdata.graph.state import TurnState
+from askdata.graph.steps import llm_totals, to_records
 from askdata.mapping.candidates import CandidateSet
 from askdata.security.context import SecurityContext
 
@@ -85,8 +86,13 @@ def _candidates(
         out["follow_up"] = {"kind": state["follow_kind"]}
         if (patch := state.get("patch")) is not None:
             out["follow_up"]["patch"] = patch.model_dump(mode="json", exclude_none=True)
-    if state.get("resumed_from"):
-        out["resumed_from"] = state["resumed_from"]
+    if (answer := state.get("answer")) is not None:
+        # 回答的形态与提示类别。结论文字与数值不留：运营回放看不到用户的结果数值
+        out["answer_meta"] = {
+            "shape": answer.shape,
+            "chart": answer.chart.kind,
+            "findings": [f.kind for f in state.get("findings", [])],
+        }
     if (plan := state.get("plan")) is not None:
         out["clarify_priority"] = plan.priority
     if state.get("violations"):
@@ -105,20 +111,13 @@ async def write_trace(
 ) -> None:
     cs = state.get("cs")
     decision = state.get("decision")
-    calls = state.get("llm_calls", [])
+    steps = state.get("steps", [])
+    llm_calls = [s for s in steps if s.kind == "llm"]
     result = state.get("result")
     compiled = state.get("compiled")
     intent = state.get("intent")
     line = (cs.decision.line if cs is not None else None) or (intent.line if intent else None)
-    llm_tokens = (
-        {
-            "prompt": sum(c.prompt_tokens for c in calls),
-            "completion": sum(c.completion_tokens for c in calls),
-            "calls": calls,
-        }
-        if calls
-        else None
-    )
+    totals = llm_totals(steps)
     async with pool.connection() as conn:
         await conn.execute(
             """
@@ -127,14 +126,15 @@ async def write_trace(
                 contract_version, prompt_version, model, parser, candidates, decision,
                 resolved_time, compiled_query, expanded_sql, row_count, truncated,
                 suppressed_rows, result_fingerprint, status, refuse_reason, error_code,
-                latency_ms, llm_tokens, evidence
+                latency_ms, llm_tokens, evidence, ticket, resumed_from, detail, steps
             ) VALUES (
                 %(turn_id)s, %(conversation_id)s, %(user_id)s, %(asked_at)s, %(question)s,
                 %(line)s, %(contract_version)s, %(prompt_version)s, %(model)s, %(parser)s,
                 %(candidates)s::jsonb, %(decision)s::jsonb, %(resolved)s::jsonb,
                 %(compiled)s::jsonb, %(sql)s, %(row_count)s, %(truncated)s, %(suppressed)s,
                 %(fingerprint)s, %(status)s, %(refuse_reason)s, %(error_code)s,
-                %(latency)s::jsonb, %(llm_tokens)s::jsonb, %(evidence)s::jsonb
+                %(latency)s::jsonb, %(llm_tokens)s::jsonb, %(evidence)s::jsonb,
+                %(ticket)s, %(resumed_from)s, %(detail)s, %(steps)s::jsonb
             )
             ON CONFLICT (turn_id) DO UPDATE SET
                 business_line = EXCLUDED.business_line, parser = EXCLUDED.parser,
@@ -146,7 +146,8 @@ async def write_trace(
                 refuse_reason = EXCLUDED.refuse_reason, error_code = EXCLUDED.error_code,
                 latency_ms = EXCLUDED.latency_ms, llm_tokens = EXCLUDED.llm_tokens,
                 model = EXCLUDED.model, prompt_version = EXCLUDED.prompt_version,
-                evidence = EXCLUDED.evidence
+                evidence = EXCLUDED.evidence, detail = EXCLUDED.detail,
+                steps = EXCLUDED.steps
             """,
             {
                 "turn_id": state["turn_id"],
@@ -156,8 +157,8 @@ async def write_trace(
                 "question": state["question"],
                 "line": line,
                 "contract_version": contract_version,
-                "prompt_version": calls[-1].prompt_version if calls else "n/a",
-                "model": calls[-1].model if calls else None,
+                "prompt_version": llm_calls[-1].data["prompt_version"] if llm_calls else "n/a",
+                "model": llm_calls[-1].data["model"] if llm_calls else None,
                 "parser": state.get("parser", "rule"),
                 "candidates": to_json(_candidates(cs, state, security)),
                 "decision": to_json(decision) if decision is not None else "{}",
@@ -172,8 +173,12 @@ async def write_trace(
                 "refuse_reason": state.get("refuse_reason"),
                 "error_code": state.get("error_code"),
                 "latency": to_json(state.get("timings", {})),
-                "llm_tokens": to_json(llm_tokens) if llm_tokens is not None else None,
+                "llm_tokens": to_json(totals) if totals is not None else None,
                 "evidence": to_json(state["evidence"]) if "evidence" in state else None,
+                "ticket": state["ticket"],
+                "resumed_from": state.get("resumed_from"),
+                "detail": state.get("detail"),
+                "steps": to_json(to_records(state["turn_id"], steps)),
             },
         )
         if state["status"] == "answered" and intent is not None:

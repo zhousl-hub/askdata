@@ -48,6 +48,9 @@ def configure_logging(level: int = logging.INFO) -> None:
     root.handlers[:] = [handler]
     root.setLevel(level)
 
+    # jieba 首次分词时以 DEBUG 级别打印词典加载过程，不是业务日志
+    logging.getLogger("jieba").setLevel(logging.WARNING)
+
     for name in _UVICORN_LOGGERS:
         uvicorn_logger = logging.getLogger(name)
         uvicorn_logger.handlers.clear()

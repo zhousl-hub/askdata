@@ -14,6 +14,7 @@
 import argparse
 import asyncio
 import json
+import logging
 import sys
 from collections.abc import AsyncIterator
 from contextlib import AsyncExitStack, asynccontextmanager
@@ -23,6 +24,7 @@ import psycopg
 
 from askdata.api.engine import Engine, build_engine
 from askdata.app.db import Pools
+from askdata.app.logconfig import configure_logging
 from askdata.app.settings import Settings
 from askdata.contract.__main__ import DEFAULT_ROOT
 from askdata.evaluation.cases import (
@@ -187,6 +189,8 @@ def _select(cases: list[Case], layer: str | None) -> list[Case]:
 
 
 async def amain(argv: list[str]) -> int:
+    # 评测输出是报告，不是日志：只留警告以上，每轮的 turn_done 不打印
+    configure_logging(logging.WARNING)
     parser = argparse.ArgumentParser(prog="askdata.evaluation")
     parser.add_argument("command", choices=["check", "run", "bless", "baseline", "gate"])
     parser.add_argument("--contract-dir", type=Path, default=DEFAULT_ROOT)

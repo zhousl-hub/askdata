@@ -192,4 +192,9 @@ async def generate_follow_up(
         question, cs, scope, previous, index, as_of, cal, retry, clarified
     )
     call = await client.complete(messages, schema, FOLLOW_UP_PROMPT_VERSION)
-    return FollowUpOutcome(parse_follow_up(call.response_text, scope), call, scope)
+    try:
+        follow_up = parse_follow_up(call.response_text, scope)
+    except LlmOutputError as exc:
+        exc.call = call
+        raise
+    return FollowUpOutcome(follow_up, call, scope)

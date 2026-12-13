@@ -290,7 +290,8 @@ async def replay_turn(turn_id: str, request: Request, _: str = Depends(ops_user)
                    q.suppressed_rows, q.result_fingerprint, q.status, q.refuse_reason,
                    q.error_code, q.latency_ms, q.evidence,
                    f.rating, f.comment, t.category, t.note, t.state, t.change_ref,
-                   t.eval_case_id, t.closed_version
+                   t.eval_case_id, t.closed_version,
+                   q.ticket, q.resumed_from, q.detail, q.steps
             FROM qa_trace q
             LEFT JOIN qa_feedback f ON f.turn_id = q.turn_id
             LEFT JOIN error_triage t ON t.turn_id = q.turn_id
@@ -299,8 +300,17 @@ async def replay_turn(turn_id: str, request: Request, _: str = Depends(ops_user)
             (turn_id,),
         )
         r = await cur.fetchone()
-    if r is None:
-        raise ApiError(404, "not_found", "没有这一轮")
+        if r is None:
+            raise ApiError(404, "not_found", "没有这一轮")
+        # 同一次提问（含澄清往返）的全部轮次，按时间排序
+        siblings: list[tuple[Any, ...]] = []
+        if r[30] is not None:
+            cur = await conn.execute(
+                "SELECT turn_id, asked_at, status, error_code FROM qa_trace "
+                "WHERE ticket = %s ORDER BY asked_at",
+                (r[30],),
+            )
+            siblings = await cur.fetchall()
     body: dict[str, Any] = json.loads(
         json.dumps(
             {
@@ -327,6 +337,14 @@ async def replay_turn(turn_id: str, request: Request, _: str = Depends(ops_user)
                 "error_code": r[19],
                 "latency_ms": r[20],
                 "evidence": r[21],
+                "ticket": r[30],
+                "resumed_from": r[31],
+                "detail": r[32],
+                "steps": r[33],
+                "ticket_turns": [
+                    {"turn_id": t, "asked_at": a, "status": st, "error_code": ec}
+                    for t, a, st, ec in siblings
+                ],
                 "feedback": {"rating": r[22], "comment": r[23]} if r[22] else None,
                 "triage": {
                     "category": r[24],

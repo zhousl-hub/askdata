@@ -38,9 +38,16 @@ from askdata.answer.compose import build_answer
 from askdata.answer.evidence import build_evidence
 from askdata.compile.boundary import BoundaryViolationError
 from askdata.compile.compiler import compile_query
-from askdata.compile.execute import run
+from askdata.compile.execute import QueryStat, run
 from askdata.compile.models import CompileError, CompileErrorKind
-from askdata.graph.state import MAX_LLM_CALLS, Deps, LlmRecord, TurnState
+from askdata.graph.state import MAX_LLM_CALLS, Deps, TurnState
+from askdata.graph.steps import (
+    Step,
+    dw_steps,
+    last_llm_response,
+    llm_step,
+    vector_step,
+)
 from askdata.graph.trace import write_trace
 from askdata.intent.models import (
     Decision,
@@ -55,7 +62,7 @@ from askdata.intent.timeres import DEFAULT_CALENDAR, local_date, resolve
 from askdata.intent.validate import Action, Violation, Whitelist, validate
 from askdata.parsing import clarify
 from askdata.parsing.followup import generate_follow_up
-from askdata.parsing.llm import LlmError, LlmOutputError, generate_decision
+from askdata.parsing.llm import LlmCall, LlmError, LlmOutputError, generate_decision
 from askdata.parsing.prompt import RetryNote
 from askdata.parsing.rules import RuleHit, parse_by_rules
 from askdata.parsing.schema import SchemaError
@@ -84,6 +91,25 @@ def _refused(reason: RefuseReason, detail: str | None = None) -> Update:
 
 def _error(code: str, detail: str) -> Update:
     return {"status": "error", "error_code": code, "detail": detail}
+
+
+def _add_steps(state: TurnState, *new: Step) -> Update:
+    """把新步骤追加到本轮的步骤列表。"""
+    return {"steps": [*state.get("steps", []), *new]}
+
+
+def _llm_failed(state: TurnState, name: str, exc: LlmError | LlmOutputError) -> Update:
+    """模型调用失败或输出不合法：错误终止本轮，但这次调用要留在步骤里。"""
+    code = "llm_error" if isinstance(exc, LlmError) else "llm_output_invalid"
+    detail = str(exc) if isinstance(exc, LlmError) else f"{exc}｜原文：{exc.raw[:500]}"
+    update = _error(code, detail)
+    call: LlmCall | None = exc.call
+    if call is None:
+        return update
+    retry = state.get("retry")
+    attempt = state.get("llm_attempts", 0) + 1
+    step = llm_step(name, attempt, call, retry.errors if retry else None, str(exc))
+    return update | _add_steps(state, step)
 
 
 class Flow:
@@ -166,13 +192,20 @@ class Flow:
 
     async def map(self, state: TurnState) -> Update:
         previous = state.get("previous")
+        started_at = datetime.now(tz=state["as_of"].tzinfo)
         cs = await self._d.mapper.map_question(
             state["question"],
             self._security(state),
             previous.line if previous else None,
             tuple(previous.intent.metrics) if previous else (),
         )
-        return {"cs": cs}
+        update: Update = {"cs": cs}
+        if "vector" in cs.timings_ms:
+            step = vector_step(
+                started_at, cs.timings_ms["vector"], list(cs.degraded), self._d.mapper.embed_model
+            )
+            update |= _add_steps(state, step)
+        return update
 
     async def precheck(self, state: TurnState) -> Update:
         """调用模型之前由代码判定的出口：个体标识与无权限拒答，歧义澄清（优先级 1 到 3）。
@@ -214,28 +247,17 @@ class Flow:
             )
         except SchemaError as exc:
             return _error("schema_error", str(exc))
-        except LlmError as exc:
-            return _error("llm_error", str(exc))
-        except LlmOutputError as exc:
-            return _error("llm_output_invalid", f"{exc}｜原文：{exc.raw[:500]}")
-        call = out.call
-        record = LlmRecord(
-            attempt=attempts + 1,
-            model=call.model,
-            prompt_version=call.prompt_version,
-            latency_ms=call.latency_ms,
-            prompt_tokens=call.prompt_tokens,
-            completion_tokens=call.completion_tokens,
-            response_text=call.response_text,
-        )
+        except (LlmError, LlmOutputError) as exc:
+            return _llm_failed(state, "intent", exc)
+        retry = state.get("retry")
+        step = llm_step("intent", attempts + 1, out.call, retry.errors if retry else None, None)
         update: Update = {
             "decision": out.decision,
             "parser": "llm",
             "scope": out.scope,
             "llm_attempts": attempts + 1,
-            "llm_calls": [*state.get("llm_calls", []), record],
             "retry": None,
-        }
+        } | _add_steps(state, step)
         decision = out.decision
         if decision.kind == "refuse" and decision.refuse_reason is not None:
             update |= {"status": "refused", "refuse_reason": decision.refuse_reason}
@@ -266,30 +288,20 @@ class Flow:
             )
         except SchemaError as exc:
             return _error("schema_error", str(exc))
-        except LlmError as exc:
-            return _error("llm_error", str(exc))
-        except LlmOutputError as exc:
-            return _error("llm_output_invalid", f"{exc}｜原文：{exc.raw[:500]}")
+        except (LlmError, LlmOutputError) as exc:
+            return _llm_failed(state, "follow_up", exc)
         call = out.call
-        record = LlmRecord(
-            attempt=attempts + 1,
-            model=call.model,
-            prompt_version=call.prompt_version,
-            latency_ms=call.latency_ms,
-            prompt_tokens=call.prompt_tokens,
-            completion_tokens=call.completion_tokens,
-            response_text=call.response_text,
-        )
+        retry = state.get("retry")
+        step = llm_step("follow_up", attempts + 1, call, retry.errors if retry else None, None)
         fu = out.follow_up
         update: Update = {
             "decision": None,
             "parser": "llm",
             "scope": out.scope,
             "llm_attempts": attempts + 1,
-            "llm_calls": [*state.get("llm_calls", []), record],
             "retry": None,
             "follow_kind": fu.kind,
-        }
+        } | _add_steps(state, step)
         if fu.kind == "refuse" and fu.refuse_reason is not None:
             return update | _refused(fu.refuse_reason)
         if fu.kind == "clarify" and fu.clarification is not None:
@@ -387,7 +399,7 @@ class Flow:
             if first.rule == "V01" and first.code != "metric":
                 reason = "out_of_scope"
             return _refused(reason, summary)
-        previous = state["llm_calls"][-1].response_text
+        previous = last_llm_response(state.get("steps", []))
         return {"retry": RetryNote(previous_output=previous, errors=summary), "decision": None}
 
     async def compile_step(self, state: TurnState) -> Update:
@@ -406,15 +418,17 @@ class Flow:
         return _error(f"compile_{out.kind.value}", out.message)
 
     async def execute(self, state: TurnState) -> Update:
+        stats: list[QueryStat] = []
+        update: Update
         try:
-            result = await run(self._d.dw_pool, state["compiled"])
+            update = {"run": await run(self._d.dw_pool, state["compiled"], stats)}
         except BoundaryViolationError as exc:
-            return _error("boundary_violation", str(exc))
+            update = _error("boundary_violation", str(exc))
         except psycopg.errors.QueryCanceled as exc:
-            return _error("dw_timeout", str(exc))
+            update = _error("dw_timeout", str(exc))
         except (psycopg.Error, OSError) as exc:
-            return _error("dw_unavailable", f"{type(exc).__name__}: {exc}")
-        return {"run": result}
+            update = _error("dw_unavailable", f"{type(exc).__name__}: {exc}")
+        return update | _add_steps(state, *dw_steps(stats))
 
     async def check(self, state: TurnState) -> Update:
         result = build_result(state["run"])
@@ -476,7 +490,7 @@ class Flow:
             "resumed_from": state["turn_id"],
             "asked_at": datetime.now(tz=state["asked_at"].tzinfo),
             "timings": {},
-            "llm_calls": [],
+            "steps": [],
             "llm_attempts": 0,
             "retry": None,
             "status": None,

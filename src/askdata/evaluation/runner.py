@@ -62,7 +62,7 @@ def _item(
         status=got.status if got is not None else None,
         parser=got.parser if got is not None else None,
         latency_ms=round(latency_ms, 1),
-        llm_calls=len(got.llm_calls) if got is not None else 0,
+        llm_calls=sum(1 for s in got.steps if s.kind == "llm") if got is not None else 0,
         expected_fp=expected_fp,
     )
 

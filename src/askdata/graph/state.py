@@ -16,6 +16,7 @@ from askdata.answer.evidence import Evidence
 from askdata.compile.execute import QueryRun
 from askdata.compile.models import CompiledQuery
 from askdata.contract.index import ContractIndex
+from askdata.graph.steps import Step
 from askdata.intent.models import Decision, IntentPatch, PreviousTurn, QueryIntent, ResolvedTime
 from askdata.intent.validate import Violation
 from askdata.mapping.candidates import CandidateSet
@@ -34,19 +35,6 @@ TurnStatus = Literal["answered", "clarified", "refused", "error"]
 MAX_LLM_CALLS = 2
 # 端到端硬上限（秒）
 END_TO_END_TIMEOUT_S = 30.0
-
-
-@dataclass(frozen=True)
-class LlmRecord:
-    """一次模型调用的留痕：输出原文与 token 数。请求体不留，含完整 Schema，体积大且可由合同复现。"""
-
-    attempt: int
-    model: str
-    prompt_version: str
-    latency_ms: float
-    prompt_tokens: int
-    completion_tokens: int
-    response_text: str
 
 
 @dataclass(frozen=True)
@@ -91,7 +79,8 @@ class TurnState(TypedDict, total=False):
     rule_miss: str | None
     decision: Decision | None
     scope: SchemaScope | None
-    llm_calls: list[LlmRecord]
+    # 本轮的外部调用步骤（向量召回、模型、数仓查询），见 graph/steps.py
+    steps: list[Step]
     llm_attempts: int
     retry: RetryNote | None
 
