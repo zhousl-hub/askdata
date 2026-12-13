@@ -317,6 +317,54 @@ def check_budgets(contract: Contract) -> list[Issue]:
     return issues
 
 
+def check_policy(contract: Contract) -> list[Issue]:
+    """权限策略引用的业务线、度量、维度存在；行级范围必须能落到该组可见的每张事实表上。"""
+    issues: list[Issue] = []
+    measures = {m.name: m for m in contract.measures}
+    dims = {(d.line, d.name): d for d in contract.dimensions}
+    for g in contract.policy.groups:
+        where = f"policy.{g.name}"
+        for name in g.deny_measures:
+            m = measures.get(name)
+            if m is None:
+                issues.append(Issue(where, f"deny_measures 引用了不存在的度量 {name}"))
+            elif m.line not in g.lines:
+                issues.append(Issue(where, f"deny_measures 的 {name} 不在该组可访问的业务线内"))
+        for ref in g.deny_dimensions:
+            line, _, name = ref.partition(".")
+            if (line, name) not in dims:
+                issues.append(Issue(where, f"deny_dimensions 引用了不存在的维度 {ref}"))
+            elif line not in g.lines:
+                issues.append(Issue(where, f"deny_dimensions 的 {ref} 不在该组可访问的业务线内"))
+        seen: set[tuple[str, str]] = set()
+        for rs in g.row_scope:
+            key = (rs.line, rs.dimension)
+            if key in seen:
+                issues.append(Issue(where, f"row_scope 在 {rs.line}.{rs.dimension} 上重复"))
+            seen.add(key)
+            if rs.line not in g.lines:
+                issues.append(
+                    Issue(where, f"row_scope 的业务线 {rs.line} 不在该组可访问的业务线内")
+                )
+                continue
+            dim = dims.get(key)
+            if dim is None:
+                issues.append(
+                    Issue(where, f"row_scope 引用了不存在的维度 {rs.line}.{rs.dimension}")
+                )
+                continue
+            if dim.grain == "individual":
+                issues.append(Issue(where, f"row_scope 不能用个体粒度维度 {rs.dimension}"))
+            denied = set(g.deny_measures)
+            # 行级条件落不到这张事实表上，编译会拒绝，必须在合同里显式拒绝这些度量
+            issues.extend(
+                Issue(where, f"度量 {m.name} 的事实表 {m.table} 上没有行级维度 {rs.dimension}")
+                for m in measures.values()
+                if m.line == rs.line and m.name not in denied and m.table not in dim.columns
+            )
+    return issues
+
+
 CHECKS: tuple[tuple[str, str, Check], ...] = (
     ("C01", "名字与编号唯一", check_unique_names),
     ("C02", "度量引用同线事实表，主体计数度量存在", check_measure_refs),
@@ -327,6 +375,7 @@ CHECKS: tuple[tuple[str, str, Check], ...] = (
     ("C07", "具名函数已登记且分量匹配", check_functions),
     ("C08", "合同内无 SQL 公式或片段", check_no_sql),
     ("C09", "成员数在预算内", check_budgets),
+    ("C10", "权限策略引用存在，行级范围能落到可见度量的事实表上", check_policy),
 )
 
 

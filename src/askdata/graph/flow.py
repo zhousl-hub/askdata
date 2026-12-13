@@ -57,6 +57,8 @@ from askdata.parsing.llm import LlmError, LlmOutputError, generate_decision
 from askdata.parsing.prompt import RetryNote
 from askdata.parsing.rules import RuleHit, parse_by_rules
 from askdata.parsing.schema import SchemaError
+from askdata.security.builder import build_context
+from askdata.security.context import SecurityContext
 
 Update = dict[str, Any]
 Node = Callable[[TurnState], Awaitable[Any]]
@@ -163,17 +165,26 @@ class Flow:
     async def map(self, state: TurnState) -> Update:
         previous = state.get("previous")
         cs = await self._d.mapper.map_question(
-            state["question"], state["security"], previous.line if previous else None
+            state["question"], self._security(state), previous.line if previous else None
         )
         return {"cs": cs}
 
     async def precheck(self, state: TurnState) -> Update:
-        """调用模型之前由代码判定的出口：歧义澄清（优先级 1 到 3）。
+        """调用模型之前由代码判定的出口：个体标识与无权限拒答，歧义澄清（优先级 1 到 3）。
 
         没有候选指标的新问题不澄清：一定拒答，交给模型按问题性质给出拒答原因。
         追问可以不带指标（「那华南呢」），指标沿用上一轮。
         """
         cs = state["cs"]
+        if state.get("masked"):
+            kinds = "、".join(sorted(state["masked"]))
+            return _refused(
+                "detail_export", f"问题里含个人或经销商标识（{kinds}），不支持针对个体的查询"
+            )
+        if cs.denied_terms:
+            # 点名了无权使用的成员：明确告知无权限，既不返回空表，也不在剩下的候选上继续
+            terms = "、".join(f"「{t}」" for t in cs.denied_terms)
+            return _refused("no_permission", f"无权使用：{terms}")
         if not cs.metrics and state.get("previous") is None:
             return {}
         return {"plan": clarify.from_candidates(cs, self._d.index)}
@@ -232,6 +243,10 @@ class Flow:
         previous = state["previous"]
         if previous is None:
             return _error("no_previous", "进入追问时没有上一轮意图")
+        line = state["cs"].decision.line
+        if line is not None and line != previous.line:
+            # 映射的确定性证据已经指向另一条业务线：这是新问题，不必让模型再判断一次
+            return self._as_new_question()
         attempts = state.get("llm_attempts", 0)
         try:
             out = await generate_follow_up(
@@ -371,7 +386,9 @@ class Flow:
         return {"retry": RetryNote(previous_output=previous, errors=summary), "decision": None}
 
     async def compile_step(self, state: TurnState) -> Update:
-        out = compile_query(state["intent"], self._d.index, state["security"], state["resolved"])
+        out = compile_query(
+            state["intent"], self._d.index, self._security(state), state["resolved"]
+        )
         if not isinstance(out, CompileError):
             return {"compiled": out}
         if out.kind is CompileErrorKind.NAME:
@@ -380,7 +397,7 @@ class Flow:
                 [Violation("COMPILE", Action.REGENERATE, out.message, out.members)],
             )
         if out.kind is CompileErrorKind.PERMISSION:
-            return _refused("out_of_scope", f"无权限：{out.message}")
+            return _refused("no_permission", out.message)
         return _error(f"compile_{out.kind.value}", out.message)
 
     async def execute(self, state: TurnState) -> Update:
@@ -412,8 +429,13 @@ class Flow:
             "decision": Decision(kind="clarify", clarification=plan.clarification),
         }
 
+    def _security(self, state: TurnState) -> SecurityContext:
+        return build_context(state["user_id"], self._d.directory, self._d.index.contract)
+
     async def trace(self, state: TurnState) -> Update:
-        await write_trace(self._d.app_pool, state, self._d.index.contract.version)
+        await write_trace(
+            self._d.app_pool, state, self._d.index.contract.version, self._security(state)
+        )
         return {}
 
     async def clarify_wait(self, state: TurnState) -> Update:

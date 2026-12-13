@@ -118,6 +118,7 @@ RefuseReason = Literal[
     "compare_not_supported",  # 指标没有登记该对比
     "range_too_long",  # 时间跨度超过指标登记的上限
     "clarify_exhausted",  # 同一轮对话澄清两次后仍不能确定
+    "no_permission",  # 点名了无权使用的成员或取值，由代码产生，不开放给模型
 ]
 
 

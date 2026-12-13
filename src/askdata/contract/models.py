@@ -255,12 +255,48 @@ class LineContract(Strict):
     subject_counts: tuple[SubjectCount, ...]
 
 
+class RowScope(Strict):
+    """行级范围：该组用户在某业务线的某个维度上只能看到自己的取值。
+
+    取值来自用户的数据属性（身份系统给出），合同只声明用哪个属性，不写死具体取值。
+    """
+
+    line: BusinessLine
+    dimension: Identifier
+    attribute: Identifier
+
+
+class Group(Strict):
+    """权限组。可见成员 = 可访问业务线的全部成员减去列级拒绝项。"""
+
+    name: Identifier
+    title: NonBlank
+    lines: tuple[BusinessLine, ...] = Field(min_length=1)
+    # 列级拒绝：度量名；维度写成「业务线.维度名」
+    deny_measures: tuple[Identifier, ...] = ()
+    deny_dimensions: tuple[str, ...] = ()
+    row_scope: tuple[RowScope, ...] = ()
+
+
+class Policy(Strict):
+    """合同声明的权限策略，由 compile_query 强制执行，全系统只有这一份。"""
+
+    groups: tuple[Group, ...] = Field(min_length=1)
+
+    def group(self, name: str) -> Group:
+        for g in self.groups:
+            if g.name == name:
+                return g
+        raise KeyError(name)
+
+
 class Contract(Strict):
     """加载并通过检查的完整合同。"""
 
     version: NonBlank
     content_hash: NonBlank
     lines: tuple[LineContract, ...]
+    policy: Policy
 
     def line(self, line: BusinessLine) -> LineContract:
         for item in self.lines:

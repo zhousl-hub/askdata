@@ -158,7 +158,8 @@ class Mapper:
 
         # 精确与模糊的词先按可见性过滤，业务线判定与歧义只基于用户看得到的成员
         dropped = [0]
-        terms = self._terms(hits, fuzzy_hits, security, dropped)
+        denied: list[str] = []
+        terms = self._terms(hits, fuzzy_hits, security, dropped, denied)
 
         degraded: list[str] = []
         vector_hits: list[VectorHit] = []
@@ -193,6 +194,7 @@ class Mapper:
             members_before_cap=members_before_cap,
             truncated=truncated,
             dropped_invisible=dropped[0],
+            denied_terms=tuple(dict.fromkeys(denied)),
             timings_ms={k: round(v, 1) for k, v in timings.items()},
         )
 
@@ -228,6 +230,7 @@ class Mapper:
         fuzzy_hits: list[FuzzyHit],
         security: SecurityContext,
         dropped: list[int],
+        denied: list[str],
     ) -> list[_Term]:
         out: list[_Term] = []
         raw: list[_Term] = [_Term(h.term, True, h.start, h.end, h.entries) for h in hits]
@@ -237,6 +240,8 @@ class Mapper:
             dropped[0] += len(term.entries) - len(visible)
             if visible:
                 out.append(replace(term, entries=visible))
+            elif term.exact and term.entries:
+                denied.append(term.surface)
         return out
 
     # ------------------------------------------------------------ 向量

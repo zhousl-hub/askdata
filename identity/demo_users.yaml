@@ -1,0 +1,27 @@
+# 身份目录的演示实现：用文件代替企业身份系统，只用于本地开发与验收。
+# 真实上线时由企业身份系统按同一接口（IdentityDirectory）提供，不读这份文件。
+# 每个用户恰好属于一个权限组；组声明了行级范围的属性，这里必须给出非空取值。
+users:
+  u_analyst:
+    group: risk_analyst
+
+  u_director:
+    group: risk_analyst
+
+  # 负责两个渠道
+  u_channel_huatong:
+    group: channel_manager
+    attributes:
+      channels: [SP-华通汽车, SP-联盟4S]
+
+  # 负责一个渠道
+  u_channel_kuaiyi:
+    group: channel_manager
+    attributes:
+      channels: [SP-快易车]
+
+  # 辖区为华东与华南
+  u_region_east_south:
+    group: region_credit_admin
+    attributes:
+      regions: [华东, 华南]

@@ -17,6 +17,7 @@ from pydantic import BaseModel
 
 from askdata.graph.state import TurnState
 from askdata.mapping.candidates import CandidateSet
+from askdata.security.context import SecurityContext
 
 
 def _default(obj: Any) -> Any:
@@ -39,7 +40,9 @@ def to_json(obj: Any) -> str:
     return json.dumps(obj, default=_default, ensure_ascii=False)
 
 
-def _candidates(cs: CandidateSet | None, state: TurnState) -> dict[str, Any]:
+def _candidates(
+    cs: CandidateSet | None, state: TurnState, sec: SecurityContext | None
+) -> dict[str, Any]:
     out: dict[str, Any] = {}
     if cs is not None:
         out |= {
@@ -53,6 +56,7 @@ def _candidates(cs: CandidateSet | None, state: TurnState) -> dict[str, Any]:
             "truncated": cs.truncated,
             "members_before_cap": cs.members_before_cap,
             "dropped_invisible": cs.dropped_invisible,
+            "denied_terms": list(cs.denied_terms),
             "map_timings_ms": cs.timings_ms,
         }
     if (scope := state.get("scope")) is not None:
@@ -63,6 +67,16 @@ def _candidates(cs: CandidateSet | None, state: TurnState) -> dict[str, Any]:
             "truncated": scope.truncated,
             "members_before_cap": scope.members_before_cap,
         }
+    if sec is not None:
+        out["security"] = {
+            "group": sec.group,
+            "row_conditions": [
+                {"line": c.line, "dimension": c.dimension, "values": list(c.values)}
+                for c in sec.row_conditions
+            ],
+        }
+    if state.get("masked"):
+        out["masked"] = state["masked"]
     if state.get("rule_miss"):
         out["rule_miss"] = state["rule_miss"]
     if state.get("template"):
@@ -83,7 +97,12 @@ def _candidates(cs: CandidateSet | None, state: TurnState) -> dict[str, Any]:
     return out
 
 
-async def write_trace(pool: AsyncConnectionPool, state: TurnState, contract_version: str) -> None:
+async def write_trace(
+    pool: AsyncConnectionPool,
+    state: TurnState,
+    contract_version: str,
+    security: SecurityContext | None = None,
+) -> None:
     cs = state.get("cs")
     decision = state.get("decision")
     calls = state.get("llm_calls", [])
@@ -139,7 +158,7 @@ async def write_trace(pool: AsyncConnectionPool, state: TurnState, contract_vers
                 "prompt_version": calls[-1].prompt_version if calls else "n/a",
                 "model": calls[-1].model if calls else None,
                 "parser": state.get("parser", "rule"),
-                "candidates": to_json(_candidates(cs, state)),
+                "candidates": to_json(_candidates(cs, state, security)),
                 "decision": to_json(decision) if decision is not None else "{}",
                 "resolved": to_json(state["resolved"]) if "resolved" in state else None,
                 "compiled": to_json(compiled) if compiled is not None else None,

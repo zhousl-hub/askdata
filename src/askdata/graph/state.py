@@ -23,7 +23,8 @@ from askdata.parsing.clarify import ClarifyPlan
 from askdata.parsing.llm import LlmClient
 from askdata.parsing.prompt import RetryNote
 from askdata.parsing.schema import SchemaScope
-from askdata.security.context import SecurityContext
+from askdata.security.identity import IdentityDirectory
+from askdata.store.masking import Masker
 
 TurnStatus = Literal["answered", "clarified", "refused", "error"]
 
@@ -56,6 +57,11 @@ class Deps:
     app_pool: AsyncConnectionPool
     # 数仓只读连接池
     dw_pool: AsyncConnectionPool
+    # 身份目录。安全上下文不进状态（不进 checkpoint），每个需要它的节点按用户现算，
+    # 这样澄清恢复时用的是当时的最新策略，而不是中断前的快照
+    directory: IdentityDirectory
+    # 脱敏器。runner 在问题进入编排之前调用一次
+    masker: Masker
 
 
 class TurnState(TypedDict, total=False):
@@ -65,8 +71,10 @@ class TurnState(TypedDict, total=False):
     resumed_from: str | None
     conversation_id: str
     user_id: str
+    # 脱敏后的问题。整个编排、模型载荷、留痕与 checkpoint 里都只有这一份
     question: str
-    security: SecurityContext
+    # 脱敏命中的类型与次数。非空说明问题里带着个人或经销商标识，首版不做个体查询，直接拒答
+    masked: dict[str, int]
     as_of: datetime
     asked_at: datetime
     previous: PreviousTurn | None

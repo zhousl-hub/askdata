@@ -1,0 +1,30 @@
+# 权限策略。合同只声明策略，执行在 compile_query，全系统只有这一个执行点。
+# 可见成员 = 可访问业务线的全部成员 - 列级拒绝项；行级范围的取值来自用户的数据属性。
+groups:
+  # 集团风险策略分析师与风控总监：两条业务线全部成员，不限行
+  risk_analyst:
+    title: 集团风险分析
+    lines: [auto_finance, parts_credit]
+
+  # 渠道经理：只看汽车金融，且只看自己负责的 SP 渠道
+  channel_manager:
+    title: 渠道经理
+    lines: [auto_finance]
+    row_scope:
+      - { line: auto_finance, dimension: channel_sp, attribute: channels }
+
+  # 区域信用管理员：只看备件线、自己辖区的经销商；稽核类指标不对他开放
+  region_credit_admin:
+    title: 区域信用管理员
+    lines: [parts_credit]
+    deny_measures:
+      - external_purchase_share
+      - outsource_resale_amount
+      - watchlist_usage_deviation
+      - watchlist_anomaly_dealer_count
+      - suspected_fake_order_count
+      - suspected_fake_order_share
+      - abnormal_flow_amount
+      - abnormal_flow_share
+    row_scope:
+      - { line: parts_credit, dimension: org_region, attribute: regions }

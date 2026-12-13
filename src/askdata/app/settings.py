@@ -1,5 +1,7 @@
 """运行配置。全部来自环境变量或项目根目录的 .env，没有内置默认连接串。"""
 
+from pathlib import Path
+
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -32,3 +34,6 @@ class Settings(BaseSettings):
     llm_model: str
     # 单次调用超时（秒），规格为 15 秒，超时按 error 终止，不重试
     llm_timeout_s: float = Field(gt=0)
+
+    # 身份目录文件（演示实现）。真实环境由企业身份系统提供，见 security/identity.py
+    identity_file: Path

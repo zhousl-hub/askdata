@@ -5,6 +5,7 @@
     manifest.yaml        版本号
     auto_finance.yaml    主线 A 的表、关联、维度、度量
     parts_credit.yaml    主线 B 的表、关联、维度、度量
+    policy.yaml          权限组：可访问业务线、列级拒绝、行级范围
 
 每个文件里的成员以「名字 -> 定义」的映射书写，名字与业务线由加载器注入，
 所以文件里写不出别的业务线的成员，也不会出现名字与键不一致。
@@ -17,7 +18,7 @@ from typing import Any
 import yaml
 from pydantic import ValidationError
 
-from askdata.contract.models import BusinessLine, Contract, LineContract
+from askdata.contract.models import BusinessLine, Contract, LineContract, Policy
 
 LINE_FILES: dict[BusinessLine, str] = {
     "auto_finance": "auto_finance.yaml",
@@ -110,6 +111,19 @@ def _build_line(expected: BusinessLine, file_name: str, data: dict[str, Any]) ->
         raise ContractLoadError(_format_errors(file_name, exc, sections)) from exc
 
 
+def _build_policy(data: dict[str, Any]) -> Policy:
+    extra = set(data) - {"groups"}
+    if extra:
+        raise ContractLoadError(f"policy.yaml: 未知的顶层键 {sorted(extra)}")
+    groups = _named(data.get("groups", {}), "auto_finance", "policy.yaml:groups")
+    for g in groups:
+        g.pop("line")  # 权限组不属于某一条业务线，_named 注入的 line 不适用
+    try:
+        return Policy.model_validate({"groups": groups})
+    except ValidationError as exc:
+        raise ContractLoadError(_format_errors("policy.yaml", exc, {"groups": groups})) from exc
+
+
 def load_contract(root: Path) -> Contract:
     """加载合同目录。只做解析与类型校验，一致性检查见 checks.check_contract。"""
     manifest_raw, manifest = _read_yaml(root / "manifest.yaml")
@@ -123,4 +137,11 @@ def load_contract(root: Path) -> Contract:
         raw, data = _read_yaml(root / file_name)
         digest.update(raw)
         lines.append(_build_line(line, file_name, data))
-    return Contract(version=version, content_hash=digest.hexdigest()[:12], lines=tuple(lines))
+    policy_raw, policy_data = _read_yaml(root / "policy.yaml")
+    digest.update(policy_raw)
+    return Contract(
+        version=version,
+        content_hash=digest.hexdigest()[:12],
+        lines=tuple(lines),
+        policy=_build_policy(policy_data),
+    )

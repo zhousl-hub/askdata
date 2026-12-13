@@ -203,6 +203,24 @@ def compile_query(
         if hidden:
             return _err(CompileErrorKind.PERMISSION, f"无权使用维度：{'、'.join(hidden)}", *hidden)
 
+    # 点名了行级范围之外的取值同样是无权限，不能靠行级条件把它悄悄过滤成空表
+    for rc in security.row_conditions:
+        if rc.line != intent.line:
+            continue
+        outside = [
+            v
+            for f in intent.filters
+            if f.member == rc.dimension and f.op == "equals"
+            for v in f.values
+            if v not in rc.values
+        ]
+        if outside:
+            return _err(
+                CompileErrorKind.PERMISSION,
+                f"无权查看 {dims[rc.dimension].title} 取值：{'、'.join(outside)}",
+                rc.dimension,
+            )
+
     # 3. 组合：同一张事实表、同一种时间语义、同一个时间列
     facts = {m.table for m in measures}
     if len(facts) != 1:

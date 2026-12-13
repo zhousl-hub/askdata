@@ -21,7 +21,8 @@ from askdata.graph.state import END_TO_END_TIMEOUT_S, Deps, LlmRecord, TurnState
 from askdata.graph.trace import write_trace
 from askdata.intent.models import Clarification, Decision, QueryIntent, ResolvedTime
 from askdata.parsing.clarify import ClarifyChoiceError
-from askdata.security.context import SecurityContext
+from askdata.security.builder import build_context
+from askdata.store.masking import MaskingError
 
 
 @dataclass(frozen=True)
@@ -85,26 +86,71 @@ class TurnRunner:
         *,
         conversation_id: str,
         user_id: str,
-        security: SecurityContext,
         as_of: datetime,
     ) -> TurnResult:
+        # 先确认身份能构造出安全上下文：用户不存在或缺属性时请求在这里被拒绝，什么都不写
+        build_context(user_id, self._deps.directory, self._deps.index.contract)
         ticket = str(uuid.uuid4())
+        turn_id = str(uuid.uuid4())
+        asked_at = datetime.now(tz=as_of.tzinfo)
+        try:
+            masked = self._deps.masker.mask(question)
+        except MaskingError as exc:
+            return await self._masking_failed(
+                ticket, turn_id, conversation_id, user_id, asked_at, str(exc)
+            )
         initial: TurnState = {
             "ticket": ticket,
-            "turn_id": str(uuid.uuid4()),
+            "turn_id": turn_id,
             "resumed_from": None,
             "conversation_id": conversation_id,
             "user_id": user_id,
-            "question": question,
-            "security": security,
+            "question": masked.text,
+            "masked": masked.hits,
             "as_of": as_of,
-            "asked_at": datetime.now(tz=as_of.tzinfo),
+            "asked_at": asked_at,
             "clarify_count": 0,
             "llm_attempts": 0,
             "llm_calls": [],
             "timings": {},
         }
         return await self._drive(ticket, initial)
+
+    async def _masking_failed(
+        self,
+        ticket: str,
+        turn_id: str,
+        conversation_id: str,
+        user_id: str,
+        asked_at: datetime,
+        detail: str,
+    ) -> TurnResult:
+        """脱敏失败：中止该轮，不进编排、不发模型。留痕只写占位文本，原文不入库。"""
+        async with self._deps.app_pool.connection() as conn:
+            await conn.execute(
+                "INSERT INTO qa_conversation (conversation_id, user_id) VALUES (%s, %s) "
+                "ON CONFLICT (conversation_id) DO NOTHING",
+                (conversation_id, user_id),
+            )
+        values: dict[str, Any] = {
+            "ticket": ticket,
+            "turn_id": turn_id,
+            "conversation_id": conversation_id,
+            "user_id": user_id,
+            "question": "[脱敏失败，原文未保留]",
+            "asked_at": asked_at,
+            "status": "error",
+            "error_code": "masking_failed",
+            "detail": detail,
+        }
+        security = build_context(user_id, self._deps.directory, self._deps.index.contract)
+        await write_trace(
+            self._deps.app_pool,
+            values,  # type: ignore[arg-type]
+            self._deps.index.contract.version,
+            security,
+        )
+        return _to_result(ticket, values)
 
     async def resume(self, ticket: str, choice: str) -> TurnResult:
         """用户对澄清的回答。选择不在选项里直接报错，不消耗中断点。"""
@@ -133,7 +179,15 @@ class TurnRunner:
                 "error_code": "end_to_end_timeout",
                 "detail": f"超过 {END_TO_END_TIMEOUT_S:g} 秒",
             }
-            await write_trace(self._deps.app_pool, values, self._deps.index.contract.version)  # type: ignore[arg-type]
+            security = build_context(
+                values["user_id"], self._deps.directory, self._deps.index.contract
+            )
+            await write_trace(
+                self._deps.app_pool,
+                values,  # type: ignore[arg-type]
+                self._deps.index.contract.version,
+                security,
+            )
             return _to_result(ticket, values)
         snapshot = await self._app.aget_state(config)
         return _to_result(ticket, dict(snapshot.values))

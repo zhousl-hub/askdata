@@ -110,4 +110,7 @@ class CandidateSet:
     truncated: bool
     # 因当前用户不可见而被过滤掉的候选数，只进留痕，不进发给模型的载荷
     dropped_invisible: int
+    # 精确命中、但全部成员对当前用户不可见的片段原文。非空说明用户明确点名了无权使用的成员，
+    # 上游应拒答 no_permission，而不是让问题在剩下的候选上悄悄变成另一个问题
+    denied_terms: tuple[str, ...]
     timings_ms: dict[str, float]
