@@ -6,7 +6,7 @@
 - 数字一律来自数据库：进程内的窄编译器 `compile(intent, contract, security_context)` 把意图编译成只读 SQL 执行。
 - 口径、权限、最小聚合粒度（k=5）、留痕都由代码和合同保证，不依赖模型自觉。
 
-设计与任务拆解见 [spec/README.md](spec/README.md)。当前进度：第 1 轮「数据底座」（T01–T04）与备件稽核数据（T28、T29：外采外销、虚假工单、异常备件流向、关注件用量异常）已落地；第 2 轮「语义合同与执行」（T05–T09）已完成（合同检查命令 `uv run python -m askdata.contract [--warehouse]`）；第 3 轮「术语理解与规则解析」（T10–T13）已完成（`uv run --env-file .env python jobs/build_index.py`、`jobs/refresh_values.py`）。后续任务见 `spec/04-tasks.md`。
+设计与任务拆解见 [spec/README.md](spec/README.md)。当前进度：第 1 轮「数据底座」（T01–T04）与备件稽核数据（T28、T29：外采外销、虚假工单、异常备件流向、关注件用量异常）已落地；第 2 轮「语义合同与执行」（T05–T09）已完成（合同检查命令 `uv run python -m askdata.contract [--warehouse]`）；第 3 轮「术语理解与规则解析」（T10–T13）已完成（`uv run --env-file .env python jobs/build_index.py`、`jobs/refresh_values.py`）。第 4 轮「动态 Schema 与模型调用、编排、澄清与拒答、多轮追问」的 T14–T17 已落地（待验收），模型服务配置见 `.env.example` 的 `ASKDATA_LLM_*`。后续任务见 `spec/04-tasks.md`。
 
 ## 目录
 

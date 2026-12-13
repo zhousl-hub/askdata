@@ -317,12 +317,13 @@ class Decision(BaseModel):
             "metrics_not_combinable",  # 指标不在同一张事实表或时间语义不同（V03b）
             "compare_not_supported",  # 指标没有登记该对比（V05）
             "range_too_long",  # 超过指标登记的最大时间跨度（V06）
+            "clarify_exhausted",  # 澄清两次后仍不能确定（编排层产生）
         ]
         | None
     ) = None
 ```
 
-澄清选项必须来自合同成员，不让用户自由描述口径。`option_members` 让用户的选择能被代码直接写回意图，无需二次解析。
+澄清选项必须来自合同成员，不让用户自由描述口径。跨线澄清（优先级 1）的 `option_members` 取 `{业务线}__{成员名}` 的形式，因为同名成员（如省份）可能同时出现在两条线上。`option_members` 让用户的选择能被代码直接写回意图，无需二次解析。
 
 ### 2.3 追问补丁 IntentPatch
 
@@ -330,10 +331,24 @@ class Decision(BaseModel):
 
 | 字段 | 说明 |
 |---|---|
-| `base_turn_id` | 基于哪一轮的已解析意图 |
-| `ops` | 操作列表：`replace` / `add` / `remove`，path 指向意图字段 |
+| `base_turn_id` | 基于哪一轮的已解析意图。由代码取会话的上一轮填入，不让模型生成 |
+| `ops` | 操作列表（最多 6 个）：`replace` / `add` / `remove`，`path` 指向意图字段 |
 
-补丁试图修改 `line` 时，视为全新问题，丢弃补丁走完整链路。补丁应用后的意图走同一套校验与预检，不走捷径。
+追问时模型的输出是 `FollowUp`：`kind` 为 `patch`、`new_question`、`clarify`、`refuse` 之一。只有 `patch` 带 `ops`，`clarify` 带澄清，`refuse` 带原因，`new_question` 什么都不带。
+
+`PatchOp` 是扁平结构：`op`、`path`，加上各路径对应的可空载荷字段。载荷只能放在与 `path` 对应的字段里，放错字段的补丁会悄悄丢掉用户的要求，一律打回重生成。
+
+| path | replace | add | remove |
+|---|---|---|---|
+| `metrics`、`dimensions` | `member`，整体换成该成员 | `member`，已有则不变 | `member`，不存在则报错 |
+| `filters` | `filter`，同一维度上的旧过滤整体换掉 | `filter` | `member`（维度名），删除该维度上的全部过滤 |
+| `time`、`compare`、`order` | 同名字段 | 不用 | 无载荷，置空 |
+| `limit` | `limit` | 不用 | 不允许 |
+| `line` | 不应用，见下 | | |
+
+「去年同期」「环比」是对比，用 `compare`，时间沿用上一轮。补丁试图修改 `line`，或模型选 `new_question`，都视为全新问题：丢弃上一轮基线，回到映射重新开始，已经用掉的模型调用次数不清零。补丁无法应用（删除不存在的成员、载荷放错字段、应用后违反形状约束）时，把原因交回模型重生成一次，仍不行则拒答 `out_of_scope`。补丁应用后的意图走同一套校验与预检，不走捷径。
+
+追问的 Schema 名字枚举是「上一轮用过的成员」加「本轮候选」，业务线固定为上一轮的业务线；`PatchOp.line` 可取两条线，仅为让模型能表达换线，代码一律当作新问题处理。
 
 ### 2.4 召回候选 CandidateSet
 
@@ -350,7 +365,7 @@ class Decision(BaseModel):
 }
 ```
 
-候选度量为空时直接拒答 `metric_not_registered`，不把问题交给模型猜。候选跨越两条业务线且用户没有明示业务线时，`ambiguities` 中产生 `cross_line` 项，**此项优先级最高，必须澄清**。
+候选度量为空的新问题一定拒答，不会产生澄清：模型仍被调用一次，但 Schema 只允许 `kind=refuse`（`intent` 与 `clarification` 只能为空），由它按问题性质在七类里选原因；问的是未登记指标时为 `metric_not_registered`，要求归因或预测时为对应原因。候选跨越两条业务线且用户没有明示业务线时，`ambiguities` 中产生 `cross_line` 项，**此项优先级最高，必须澄清**。
 
 ### 2.5 解析后的时间 ResolvedTime
 
@@ -400,7 +415,7 @@ class Decision(BaseModel):
 |---|---|---|
 | `point_in_time` 时点快照 | 时间范围落在单个粒度点内（月快照即同一个自然月），**或**按 `time_grain` 本身分组。按更粗的粒度分组（如按季度）同样会把多个时点相加，视为违反 | 拒绝执行。「今年的在贷余额」若直接求和会把 12 个月末余额相加，是错数。此时澄清：要的是哪个月末，还是按月看趋势 |
 | `period` 时期累计 | 任意连续区间均合法 | —— |
-| `cohort` 账龄 | `dimensions` 或 `filters` 中同时出现 `cohort_dimension` 指定的队列维度与账龄维度 | 补全队列维度；账龄缺失时澄清要看哪个账龄 |
+| `cohort` 账龄 | `dimensions` 或 `filters` 中同时出现 `cohort_dimension` 指定的队列维度与账龄维度 | 缺哪个补哪个（账龄是观察轴，没说就逐期展示，回答里注明）；补入后分组维度超过 2 个则拒答 `out_of_scope`，说明 vintage 类指标不能再叠加其他分组。原先写的「账龄缺失时澄清要看哪个账龄」没有可枚举的选项（账龄是无值字典的数值维度），T16 落地时改为此处理 |
 
 ## 四、接口
 
@@ -483,7 +498,9 @@ def compile_query(
 | 输出 | 严格 JSON Schema 约束的 `Decision`。名字字段的 enum 在本轮动态生成，只含候选且该用户可见的成员 |
 | 不发送 | 查询结果行、客户与经销商的任何个体数据、权限策略细节 |
 
-调用参数：温度 0，严格结构化输出。白名单枚举超过 40 项时按分数截断，并在留痕中记录截断事实。
+调用参数：温度 0，严格结构化输出（OpenAI 兼容的 `json_schema` strict），关闭思考。白名单枚举超过 40 项时按分数截断，并在留痕中记录截断事实与截断前数量。
+
+Schema 的结构取自 `Decision` 的 pydantic 定义，只做两处加工：所有属性必填（可空字段用 null），名字字段换成本轮枚举。没有候选的位置不留自由文本出口（没有维度候选时 `dimensions` 与 `filters` 的 `maxItems` 为 0）。澄清选项文本的枚举取自候选成员的合同标题，选项与成员的对应关系 Schema 无法表达，由解析后检查。模型只能给出七类拒答原因，`metrics_not_combinable`、`compare_not_supported`、`range_too_long` 由 V03b、V05、V06 产生。
 
 ## 六、依据与口径溯源
 

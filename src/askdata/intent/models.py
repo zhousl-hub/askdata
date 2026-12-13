@@ -117,6 +117,7 @@ RefuseReason = Literal[
     "metrics_not_combinable",  # 指标不在同一张事实表或时间语义不同，不能放进一次查询
     "compare_not_supported",  # 指标没有登记该对比
     "range_too_long",  # 时间跨度超过指标登记的上限
+    "clarify_exhausted",  # 同一轮对话澄清两次后仍不能确定
 ]
 
 
@@ -156,3 +157,65 @@ class Decision(Strict):
                     f"kind={self.kind} 时 {name} {'必须' if name in expected else '不应'}给出"
                 )
         return self
+
+
+# ---------------------------------------------------------------------------
+# 多轮追问：意图补丁（03 第 2.3 节）
+# ---------------------------------------------------------------------------
+
+PatchPath = Literal["line", "metrics", "dimensions", "filters", "time", "compare", "order", "limit"]
+
+
+class PatchOp(Strict):
+    """对上一轮意图的一处修改。path 指向意图字段，op 为 replace、add、remove。
+
+    载荷放在与 path 对应的字段里，其余字段为空：metrics、dimensions 用 member；filters 的
+    add 与 replace 用 filter，remove 用 member（维度名，删除该维度上的全部过滤）；
+    time、compare、order、limit、line 的 replace 各用同名字段，remove 无载荷。
+    """
+
+    op: Literal["replace", "add", "remove"]
+    path: PatchPath
+    member: Identifier | None = None
+    filter: Filter | None = None
+    time: TimeSpec | None = None
+    compare: CompareKind | None = None
+    order: Order | None = None
+    limit: int | None = Field(default=None, ge=1, le=100)
+    line: BusinessLine | None = None
+
+
+class FollowUp(Strict):
+    """追问时模型的唯一输出契约。patch 修改上一轮意图，new_question 表示问的是独立的新问题。"""
+
+    kind: Literal["patch", "new_question", "clarify", "refuse"]
+    ops: list[PatchOp] = Field(default_factory=list, max_length=6)
+    clarification: Clarification | None = None
+    refuse_reason: RefuseReason | None = None
+
+    @model_validator(mode="after")
+    def _matches_kind(self) -> Self:
+        if self.kind == "patch" and not self.ops:
+            raise ValueError("kind=patch 时 ops 不能为空")
+        if self.kind != "patch" and self.ops:
+            raise ValueError(f"kind={self.kind} 时 ops 必须为空")
+        if (self.kind == "clarify") != (self.clarification is not None):
+            raise ValueError("clarification 只在 kind=clarify 时给出")
+        if (self.kind == "refuse") != (self.refuse_reason is not None):
+            raise ValueError("refuse_reason 只在 kind=refuse 时给出")
+        return self
+
+
+class IntentPatch(Strict):
+    """代码在模型输出之外补上基线轮次后的完整补丁。base_turn_id 不让模型生成。"""
+
+    base_turn_id: str | None
+    ops: list[PatchOp] = Field(min_length=1, max_length=6)
+
+
+class PreviousTurn(Strict):
+    """同一会话上一轮已解析的意图，多轮追问的基线。"""
+
+    turn_id: str
+    line: BusinessLine
+    intent: QueryIntent

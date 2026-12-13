@@ -241,7 +241,7 @@ measures:
     type: sum
     table: af_fct_disbursement
     component: { agg: sum, column: disburse_amount }
-    aliases: [放款金额, 放款额, 放款规模, 投放金额]
+    aliases: [放款金额, 放款额, 放款规模, 投放金额, 放款]
     owner: 汽车金融放款运营口径负责人
     time_semantics: period
     time_dimension: disburse_date

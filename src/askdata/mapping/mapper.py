@@ -174,6 +174,7 @@ class Mapper:
         decision = self._decide_line(cues, security, terms, members, previous_line)
         members, values = self._restrict(members, values, decision.line)
         metrics, dims, truncated = self._split(members)
+        members_before_cap = len(members)
         ambiguities = self._ambiguities(terms, metrics, values, decision, text, cues)
         timings["score"] = _ms(t)
         timings["total"] = sum(v for k, v in timings.items() if k != "total")
@@ -189,6 +190,7 @@ class Mapper:
             examples=(),
             ambiguities=tuple(ambiguities),
             degraded=tuple(degraded),
+            members_before_cap=members_before_cap,
             truncated=truncated,
             dropped_invisible=dropped[0],
             timings_ms={k: round(v, 1) for k, v in timings.items()},

@@ -104,6 +104,8 @@ class CandidateSet:
     ambiguities: tuple[Ambiguity, ...]
     # 降级项，如 vector_timeout。非空时留痕必须标记
     degraded: tuple[str, ...]
+    # 截断前的候选成员总数（指标加维度）。超过上限时只保留得分最高的前 max_members 个
+    members_before_cap: int
     # 候选是否因超过上限被截断
     truncated: bool
     # 因当前用户不可见而被过滤掉的候选数，只进留痕，不进发给模型的载荷

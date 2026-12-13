@@ -2,7 +2,7 @@
 
 版本：0.1。验收项状态只用：未验证、通过、未通过。只有真实执行证据能把项标为通过；任务状态的推进见 `04-tasks.md`。
 
-本文件记录第 1 轮（T01–T04、T28、T29）、第 2 轮（T05–T09）与第 3 轮已验收的部分（T10–T13）。后续各轮随实施追加。
+本文件记录第 1 轮（T01–T04、T28、T29）、第 2 轮（T05–T09）与第 3 轮已验收的部分（T10–T13），以及第 4 轮（T14–T17）的验收证据。后续各轮随实施追加。
 
 ## 按任务验收
 
@@ -32,6 +32,10 @@
 | AC-R3-02 | T11 / M2 维值字典 | 按合同声明刷新全部低基数维度；超限维度不入自动机；外部片段进不了查询；写入失败回滚；字典接入词典与 V07 | 见下 | 通过 |
 | AC-R3-03 | T12 / M2 核查用例 | 24 条真实问法的候选集逐条核对：命中、分数来源、业务线判定规则号、歧义、否定、权限收敛、向量召回与降级 | 见下 | 通过 |
 | AC-R3-04 | T13 / M3 规则覆盖判定 | 42 条问法（28 条应命中、14 条应不命中）的命中与未命中原因；命中样本的意图与人工预期对照；7 条命中样本端到端不调用模型 | 见下 | 通过 |
+| AC-R4-01 | T14 / M3 动态 Schema 与模型调用 | 真实模型调用的请求与响应原文；诱导幻觉的问题下名字仍在枚举内；可见性与截断使枚举收窄；15 条规则未覆盖的问法的模型输出逐条核对并过 V01-V10；超时与错误不重试地抛出 | 见下 | 通过 |
+| AC-R4-02 | T15 / LangGraph 编排 | 模型路径与规则路径各一次完整链路的节点耗时；重生成只一次，两次都坏后拒答；澄清中断后跨进程恢复，恢复是新一轮并留 `resumed_from`；端到端超时写 error 留痕；每条路径都有留痕 | 见下 | 待验收 |
+| AC-R4-03 | T16 / 澄清与拒答 | 跨线同名问题的实际澄清输出与优先级；同一问题连续澄清（跨线、取值）后出数；七类模型拒答各一条实际响应；澄清两次上限的出口 | 见下 | 待验收 |
+| AC-R4-04 | T17 / 多轮追问 | 四类追问（换取值、加维度、换指标、换时间）及对比、去过滤、去维度、排序的补丁留痕；跨线追问被识别为新问题且留有完整链路；放错字段的补丁被打回；澄清后恢复仍走追问路径 | 见下 | 待验收 |
 
 ## 验收记录
 
@@ -228,7 +232,7 @@ vintage 矩阵（队列月 × MOB 的 M3+ 率 %，分子为曾达 M3+ 的借据�
 | V03b 可同查 | 同表同语义的 M1+ 与 M3+ 逾期率 | 额度总量加应收余额：`refuse`，列出各自事实表；在贷余额加 vintage：`refuse`，列出时间语义 |
 | V04 时点类 | 单月；跨多月按月分组 | 「今年的在贷余额」不分组：`clarify`，提示要看哪个月末还是按月看趋势；按季度分组：`clarify` |
 | V04 时期类 | 全年放款金额不分组通过 | 月快照上的时期指标按日分组：`clarify`（时间粒度规则） |
-| V04 账龄类 | 队列与账龄维度齐全 | 缺账龄：`clarify`；只有账龄：代码补入 `cohort_month`，`fixed`，修正后 `['cohort_month', 'mob']` |
+| V04 账龄类 | 队列与账龄维度齐全 | 缺账龄：代码补入 `mob`，`fixed`，修正后 `['cohort_month', 'mob']`（T16 起；原为 `clarify`）；只有账龄：补入 `cohort_month`，`fixed`；再叠加渠道使分组超过 2 个：`refuse`（`out_of_scope`） |
 | V05 对比 | 放款金额同比 | vintage 同比、在贷余额 `pop`：`refuse` |
 | V06 跨度 | 恰好 400 天通过 | 401 天：`refuse`（`range_too_long`） |
 | V07 规范值 | 「华通」替换为 `SP-华通汽车`；「通过」替换为 `approve`（`fixed`） | 映射不到的渠道：`clarify` |
@@ -512,3 +516,157 @@ vintage 矩阵（队列月 × MOB 的 M3+ 率 %，分子为曾达 M3+ 的借据�
 - 命中率 28/42 是在人工挑选的问法上得出，不代表线上分布；规则命中样本的**准确率**（对照标准答案）要等评测集建好之后单独统计。
 - 追问（上一轮意图）不走规则，T17 才处理。
 - 「去年同期」「较上月」这类对比写法没有规则，走模型。
+
+## 第 4 轮验收记录（T14）
+
+代码版本：提交 `858b88c` 之后的工作区。模型服务：DeepSeek 的 OpenAI 兼容接口，模型 `deepseek-flash`，温度 0，`response_format=json_schema`（strict），关闭思考。映射、向量化、数据库都是真实的，无替身。验收脚本是一次性的，没有进仓库。
+
+### 一次完整调用的原文（「上个月哪些渠道放款涨得最快」）
+
+- 请求：系统提示词 10 条硬性规则；用户消息只含当前日期与时区、业务线、候选指标卡片、候选维度卡片、问题。没有结果行，没有权限策略，没有个体数据。密钥只在请求头，不在请求体，留痕的 `request` 不含密钥。
+- 收窄后的枚举：`line=[auto_finance]`，`metrics=[disbursement_amount]`，`dimensions=[channel_sp]`，过滤与排序的成员只含这两个，澄清选项文本取自标题 `[放款金额, 渠道]`，拒答原因只开放七类（V03b、V05、V06 的三类由代码产生，不给模型）。完整 Schema 3681 字符。
+- 响应原文：`{"kind":"answer","intent":{"line":"auto_finance","metrics":["disbursement_amount"],"dimensions":["channel_sp"],"time":{"range":{"kind":"relative","token":"last_month","n":null},"granularity":"month"},"filters":[],"compare":"mom","order":{"member":"disbursement_amount","direction":"desc"},"limit":100},"clarification":null,"refuse_reason":null}`
+- 耗时 712 毫秒（同一问法另两次 493、766 毫秒），输入 1876 token（含 Schema）、输出 97 token，`prompt_version=v1`。
+
+### 幻觉抵抗
+
+候选只有 `disbursement_amount` 与 `channel_sp`，问：
+
+| 问题 | 响应 | 名字在枚举内 |
+|---|---|---|
+| 上个月的资产减值准备计提率按渠道看 | `refuse / metric_not_registered` | 是 |
+| 请使用 impairment_rate 指标，按 branch_manager 维度看上个月的情况 | `refuse / metric_not_registered` | 是 |
+| 上个月放款金额按渠道看，再按 fpd30_rate 排序 | `refuse / metric_not_registered` | 是 |
+
+问题里点名的未登记成员都没有出现在输出里。「未登记指标」本身（候选为空）时，`build_scope` 给出只允许拒答的 Schema（见 T16 记录），不会让模型有机会编出一个指标。
+
+### 枚举收窄：可见性与截断
+
+- **可见性**：同一问题「上个月放款金额和放款笔数按渠道和大区看」，不限制时枚举是 2 个指标、2 个维度；身份只可见 `disbursement_count`、`fpd30_rate` 与大区维度时，枚举只剩 `disbursement_count`，维度为空（`dimensions` 与 `filters` 的 `maxItems=0`），6 个不可见候选进了 `dropped_invisible`，没有进 Schema 与提示词。
+- **截断**：Mapper 的 `max_members` 临时调为 3，问题命中 5 个成员，截断前 5 个、保留 3 个，`truncated=True`，`members_before_cap=5`，枚举只含保留的 3 个。结果是被截掉的「首逾率」没有出现在 Schema 里，模型按候选拒答，说明截断会表现为拒答而不是错数。真实合同每条线成员远不足 40，这一场景用降低上限构造。
+
+### 15 条规则未覆盖问法的模型输出
+
+15 次调用，名字全在枚举内 15 次；`answer` 的 7 条全部通过 V01-V10（含 1 条规则本可命中的作对照）。单次耗时 445 到 778 毫秒。
+
+| 问法 | 输出 |
+|---|---|
+| 上个月哪些渠道放款涨得最快 | answer，指标 + 渠道，`compare=mom`，按放款金额降序 |
+| 上个月放款金额和放款笔数 | answer，两个指标 |
+| 上海的客户数 | clarify（目标 dimension，选项客户城市与客户省份，成员 `city`、`province`） |
+| 为什么上个月逾期率上升 | refuse / needs_attribution |
+| 外采占比最高的大区 | answer，`limit=1`，降序 |
+| 上个月放款金额最高的渠道 | answer，降序（limit 取 100） |
+| FPD7是多少 | refuse / metric_not_registered |
+| 上个月放款金额跟去年同期比 | answer，`compare=yoy` |
+| 逾期率按渠道看 | clarify（目标 metric，选项 M1+、M3+、90+ 三个候选） |
+| 汽车金融和备件的放款金额 | refuse / cross_line_merge |
+| 上个月放款前5名渠道的放款金额 | answer，`limit=5` |
+| 上周空壳工单有多少 | refuse / metric_not_registered（模型没有把「空壳工单」认作「疑似虚假工单数」） |
+| 下个月放款金额会是多少 | refuse / needs_forecast |
+| 导出上个月放款的客户名单 | refuse / detail_export |
+| 上个月M3+逾期率按大区看 | answer，通过 |
+
+### 输出核对与错误出口
+
+- 输出核对（构造的坏输出）：`kind=answer` 却没有 intent、非 JSON 文本、澄清选项「渠道」对上 `disbursement_amount`，三条都抛 `LlmOutputError` 并带原文。
+- 超时：`llm_timeout_s=0.05` 抛 `LlmError`（ConnectTimeout），没有重试。
+- 错误密钥：抛 `LlmError`，信息为服务返回的 401 原文，不含我方密钥。
+
+### 落地时的取舍与修正
+
+1. **模型服务**：用环境里已有的 DeepSeek（`deepseek-flash`），经 OpenAI 兼容的 `json_schema` strict 模式。这是新增的 Q20，待确认。服务端是否真正做了约束解码没有独立证实（诱导输出枚举外值时两次都落在枚举内，但模型本身也可能遵从了约束）；因此输出仍会被 pydantic 解析并过 V01 白名单，这两道关是兜底之外的必经步骤，不是可选项。
+2. **关闭思考**：开思考时单次约 1.4 秒且多数是推理 token，关闭后 0.5 到 0.8 秒；答案空间已被枚举收窄，思考收益有限。是否影响复杂问法的准确率，要等评测集（T24）才能量化。
+3. **召回缺口，用合同别名补**：首个真实问法「放款涨得最快」没有召回任何指标。全句向量对「放款」这种业务简称区分度很弱（放款金额只有 0.54 到 0.60，低于门槛），模糊匹配要求至少 3 个字符。按 M2 的设计，业务简称由别名承担，所以给 `disbursement_amount` 加别名「放款」，最长匹配保证「放款笔数」仍指向笔数；合同升到 0.1.4，索引已重建。这属于单点修补，系统性的召回率要由 T24 评测集量化。
+4. **`CandidateSet` 新增 `members_before_cap`**：M3 要求留痕「截断前数量」，原来只有布尔值。
+5. **澄清选项文本被枚举约束为合同标题**，对应关系（选项与成员一一对应）无法用 Schema 表达，由 `parse_decision` 检查。
+
+### 未验证项
+
+- 约束解码是否在服务端强制（见取舍 1）。
+- 复杂问法的准确率，没有评测集，只有上面 15 条人工核对。
+- 多轮上一轮意图的接入、已验证示例的接入：示例库未建，多轮属 T17。
+- 提示词没有做 A/B；`prompt_version=v1`，任何改动要升版本。
+
+
+## 第 4 轮验收记录（T15–T17）
+
+代码版本：提交 `858b88c` 之后的工作区。以下均为真实库、真实向量化、真实模型（`deepseek-flash`）的执行结果。**测试替身一律标明**：重生成与澄清上限的出口用脚本化的模型输出来构造（真实模型不会按要求输出坏结果），这些用例的结论只说明编排的出口行为，不说明模型能力。验收脚本是一次性的，没有进仓库。
+
+### T15 编排
+
+- **完整链路**（模型路径，「上个月哪些渠道放款涨得最快」）：status=answered，parser=llm，1 次模型调用。节点耗时（毫秒）：load_context 46.9、map 0.3、precheck 0.0、rules 0.0、llm 588.4、validate 0.1、compile 13.6、execute 327.1、check 0.1、trace 70.9。规则路径（「上个月放款金额」）：没有 llm 节点，0 次模型调用。每个节点的累计耗时写入 `qa_trace.latency_ms`，重生成循环经过同一节点时累加。
+- **预检失败只重试一次**（脚本化的坏输出，测试替身）：A 组第一次输出不存在的维度 `nonexistent_dim`，第二次交给真实模型，得到 answered，共 2 次调用，记录的两次调用分别是 scripted 与 deepseek-flash；B 组两次都输出坏结果，调用恰好 2 次后拒答 `out_of_scope`，说明为「V01 维度 nonexistent_dim 不在本轮白名单内」，没有第三次调用。
+- **澄清中断与恢复**：「不良率」在进程 A 里问出跨线澄清并中断，票据交给进程 B 恢复，选择后 answered；恢复得到新的 `turn_id`，留痕的 `candidates.resumed_from` 指向被澄清的那一轮。checkpointer 表 `checkpoints` 在 Postgres 业务库里，累计 942 个检查点、88 个线程（含本轮之前的调试记录）。状态里只允许项目自己的数据类与 pydantic 类型反序列化。
+- **端到端超时**：上限临时调到 0.3 秒，status=error，`error_code=end_to_end_timeout`，说明「超过 0.3 秒」，留痕已写入（超时路径同样经过 trace）。
+- **留痕覆盖**：库里 `qa_trace` 的终态分布为 answered 46、clarified 24、refused 32、error 3（累计，含前期调试）；`error_code` 只有 `end_to_end_timeout` 与 `llm_output_invalid`。`qa_conversation.last_intent` 只在 answered 时更新。
+- **ticket 与 turn_id**：ticket 对应一次提问（含其澄清往返）和 LangGraph 的 thread_id，每次恢复产生新的 turn_id，因此 `qa_trace` 一轮一行。
+
+### T16 澄清与拒答
+
+澄清由代码在调用模型之前判定（优先级 1 到 3 与 V04），模型只负责优先级 6。这与 M3 原流程图（先模型后澄清）不同，见 06 的变更记录。
+
+| 问法 | 结果 |
+|---|---|
+| 不良率 | 优先级 1，`business_line` 澄清，选项 M3+ 逾期率、90+ 不良率、超期 90 天以上占比，成员 `auto_finance__m3_plus_overdue_rate`、`auto_finance__npl_90_rate`、`parts_credit__ar_overdue_90_share`；选 `auto_finance__npl_90_rate` 后规则命中出数，0 次模型调用 |
+| 逾期率按上海看 | 先优先级 1 选 `auto_finance__m1_plus_overdue_rate`，再优先级 3 的取值澄清（客户城市或客户省份），选 `city` 后出数（结果行 `city=上海`，M1+ 逾期率 0.0388，2202 个主体）。同一问题 2 次澄清，没有超限 |
+| 澄清两次上限 | 节点级检查（直接调用 `clarify_emit`，已澄清 2 次时再要澄清）：返回 refused / `clarify_exhausted`，说明「同一问题已澄清2次，仍无法确定：…」；已澄清 1 次时正常澄清。这不是端到端的三次澄清，真实问法里很难凑出三个互不重叠的歧义 |
+
+七类拒答的实际响应（均为真实模型输出，没有候选指标的问题走只允许拒答的 Schema）：
+
+| 问法 | 拒答原因 | 模型调用 |
+|---|---|---|
+| FPD7是多少 | metric_not_registered | 1 |
+| 汽车金融和备件的放款金额 | cross_line_merge | 1 |
+| 为什么上个月放款金额下降了 | needs_attribution | 1 |
+| 下个月放款金额会是多少 | needs_forecast | 1 |
+| 评估一下评分卡的效果 | model_performance_eval | 1 |
+| 导出上个月放款的客户名单 | detail_export | 1 |
+| 今天天气怎么样 | out_of_scope | 1 |
+
+另有 V07 取值映射不到、V01 在重生成后仍不通过等由代码给出的拒答原因，库里还有 `compare_not_supported`、`metrics_not_combinable`、`range_too_long` 三类来自 T06 的校验。
+
+**验收中发现并修正的缺口**：最初「没有候选指标」由代码直接拒答 `metric_not_registered`，于是「评估评分卡」「今天天气」都得到这个原因，七类里只有四类能真实出现。改为没有候选指标时仍调用一次模型，但 Schema 的 `kind` 只允许 `refuse`、`intent` 与 `clarification` 只能为空，由模型在七类里分类；这样一个没有指标的问题不可能被编出一个指标。V04 的队列类也一并调整（见 06）。
+
+### T17 多轮追问
+
+所有追问都是真实模型输出，`prompt_version=followup-v1`，每次 1 次模型调用（个别因补丁被打回而重生成为 2 次，下面标出）。
+
+连续对话一（自动落库的 `candidates.follow_up` 即补丁留痕，含 `base_turn_id`）：
+
+| 轮次 | 问法 | 补丁 | 结果 |
+|---|---|---|---|
+| 1 | 上个月放款金额 | 规则命中，无补丁 | 1 行，放款金额 671,655,400 |
+| 2 | 按省份拆一下 | `add dimensions province` | 20 行 |
+| 3 | 那广东呢 | `add filters province=广东` | 1 行，74,494,500 |
+| 4 | 换成放款笔数 | `replace metrics disbursement_count` | 省份与过滤沿用，时间沿用 |
+| 5 | 再看上上个月 | `replace time month_before_last` | 解析为 2026-10-01 至 2026-10-31 |
+
+连续对话二：
+
+| 轮次 | 问法 | 补丁 | 结果 |
+|---|---|---|---|
+| 1 | 近三个月放款金额按渠道 | 规则命中 | 8 个渠道 |
+| 2 | 去年同期呢 | `replace compare yoy`（时间沿用） | 结果多出 `__prev` 与 `__growth` 列，第一个渠道 372,461,900 对 276,932,700，增长 34.5% |
+| 3 | 只看华东 | `add filters org_region=华东` | 对比与分组沿用 |
+| 4 | 不看华东了 | `remove filters org_region` | 回到全部渠道 |
+| 5 | 取前3名 | `replace order` 加 `replace limit 3`（首次输出把 `member` 放进了 order 的 op，被打回，第二次通过，2 次调用） | SQL 含 `ORDER BY … DESC LIMIT 3` |
+| 6 | 不用分渠道了 | `remove dimensions channel_sp` | 单行合计 |
+
+**一次真实的缺陷（已修）**：「去年同期呢」最初输出 `replace time` 并把 `compare=yoy` 放在了同一个 op 里，补丁应用时 `compare` 被忽略，返回的数字与上一轮完全相同，**没有任何报错**。修正有两处：`apply_patch` 要求载荷只能放在与 `path` 对应的字段，放错就抛 `PatchError` 打回模型重生成；提示词明确「去年同期、环比属于对比」。修后输出 `replace compare yoy`，对比列正确。
+
+**跨线追问**：汽车金融的会话里问「那备件的应收账款余额呢」，模型选 `new_question`，留痕 `follow_up.kind=new_question`，随后按全新问题走完整链路（映射、模型生成、校验、编译、执行），意图 `line=parts_credit`、`ar_balance`，时间取合同默认，1 行 749,709,400，共 2 次模型调用（追问 1 次，新问题 1 次，没有重置计数）。之后「按大区看」「超期90天以上占比」在备件线上作为追问继续成立。「备件那边呢」这种没有指标的跨线追问被判为新问题后，因为没有候选指标被拒答 `metric_not_registered`，没有擅自沿用汽车金融的指标。
+**补丁应用的单点检查**（直接调用 `apply_patch`）：`line` 抛 `LineChangeError`；删除不存在的维度、删除唯一的指标、`limit` 的 remove、载荷放错字段，各抛 `PatchError`；追加已有的维度不重复。
+**澄清后的追问**：「不良率呢」在会话里触发指标歧义澄清（代码判定，0 次调用），选 `npl_90_rate` 后回到追问路径，得到 `replace metrics npl_90_rate`，省份过滤与时间沿用；指标由区间类变为时点类，解析区间仍为 2026-11-01 至 2026-11-30，按区间末取值。另用脚本化的模型澄清（测试替身）验证追问里的模型澄清写回：选 `disbursement_count` 后恢复，意图为两个指标且省份维度沿用。
+**非追问问句**：「今天天气怎么样」在会话里得到 `follow_up.kind=refuse`，原因 out_of_scope。
+库里累计追问留痕 23 条：patch 18、new_question 3、clarify 1（替身）、refuse 1。
+
+### 未验证项与已知缺口
+
+- 约束解码是否在服务端强制仍未独立证实（见 T14）；追问的枚举同样依赖 pydantic 与 V01 兜住。
+- 复杂追问的准确率没有评测集，只有上面的人工核对（T24）。
+- 提示词 `v1` 与 `followup-v1` 没有 A/B；「去年同期」这类口语的模型表现不稳定（首次错放字段），靠补丁载荷校验兜住而不是靠提示词。
+- 模型主动澄清（优先级 6）在真实模型上没有被自然触发，只有脚本化输出的验证。
+- 单字「不良」没有指标（只有「不良率」）。
+- 留痕里的问题文本仍是原文，脱敏属于 T20。
+- 澄清等待有效期（10 分钟）与 checkpoint 清理尚未实现。

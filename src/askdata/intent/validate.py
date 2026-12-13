@@ -26,6 +26,7 @@ from askdata.intent.models import (
 )
 from askdata.intent.values import ValueResolver, canonical_value
 
+MAX_DIMENSIONS = 2  # 与 QueryIntent.dimensions 的上限一致
 _GRAIN_ZH = {"day": "日", "week": "周", "month": "月", "quarter": "季度", "year": "年"}
 
 
@@ -44,6 +45,8 @@ class Violation:
     members: tuple[str, ...] = ()
     clarify_target: ClarifyTarget | None = None
     refuse_reason: RefuseReason | None = None
+    # 机器可读的子类别，澄清选项的生成与写回依据它，不解析 message 文本
+    code: str = ""
 
 
 @dataclass(frozen=True)
@@ -78,8 +81,9 @@ def _viol(
     *members: str,
     target: ClarifyTarget | None = None,
     reason: RefuseReason | None = None,
+    code: str = "",
 ) -> Violation:
-    return Violation(rule, action, message, members, target, reason)
+    return Violation(rule, action, message, members, target, reason, code)
 
 
 # ---------------------------------------------------------------------------
@@ -98,7 +102,11 @@ def _check_names(
         measure = index.measures.get(name)
         listed = [ln for (ln, n) in whitelist.metrics if n == name]
         if measure is None or not listed:
-            out.append(_viol("V01", Action.REGENERATE, f"度量 {name} 不在本轮白名单内", name))
+            out.append(
+                _viol(
+                    "V01", Action.REGENERATE, f"度量 {name} 不在本轮白名单内", name, code="metric"
+                )
+            )
         elif measure.line != line:
             out.append(
                 _viol(
@@ -118,7 +126,15 @@ def _check_names(
                 _viol("V02", Action.REGENERATE, f"维度 {name} 属于 {other[0]}，不是 {line}", name)
             )
         else:
-            out.append(_viol("V01", Action.REGENERATE, f"维度 {name} 不在本轮白名单内", name))
+            out.append(
+                _viol(
+                    "V01",
+                    Action.REGENERATE,
+                    f"维度 {name} 不在本轮白名单内",
+                    name,
+                    code="dimension",
+                )
+            )
     return out
 
 
@@ -241,6 +257,7 @@ def check_time_semantics(
                     f"{m.title} 的时间列最细到{_GRAIN_ZH[m.time_grain]}，不能按{_GRAIN_ZH[g]}分组",
                     m.name,
                     target="time",
+                    code="grain_too_fine",
                 )
             )
             continue
@@ -254,6 +271,7 @@ def check_time_semantics(
                         f"按{_GRAIN_ZH[g]}分组会把多个时点相加",
                         m.name,
                         target="time",
+                        code="point_grain_mismatch",
                     )
                 )
             elif g is None and not _same_point(resolved.start, resolved.end, m.time_grain):
@@ -265,6 +283,7 @@ def check_time_semantics(
                         f"{m.title} 是时点值，跨期不能相加：要看哪个{zh}末的数，还是按{zh}看趋势",
                         m.name,
                         target="time",
+                        code="point_cross_period",
                     )
                 )
     cohort_measures = [m for m in measures if m.time_semantics == "cohort"]
@@ -274,36 +293,35 @@ def check_time_semantics(
         if pair is None:
             raise RuntimeError("cohort 类度量缺少 cohort_dimension，合同检查 C03 应已拦截")
         present = set(intent.dimensions) | {f.member for f in intent.filters}
-        if pair.age not in present:
-            dim = index.dimensions[(intent.line, pair.age)]
-            out.append(
-                _viol(
-                    "V04",
-                    Action.CLARIFY,
-                    f"vintage 类指标需要账龄：要看哪个{dim.title}",
-                    pair.age,
-                    target="dimension",
-                )
-            )
-        elif pair.cohort not in present:
-            if len(intent.dimensions) >= 2:
+        missing = [name for name in (pair.cohort, pair.age) if name not in present]
+        if missing:
+            if len(intent.dimensions) + len(missing) > MAX_DIMENSIONS:
                 out.append(
                     _viol(
                         "V04",
-                        Action.CLARIFY,
-                        "vintage 类指标需要队列维度，但分组维度已满，请取舍",
-                        pair.cohort,
-                        target="dimension",
+                        Action.REFUSE,
+                        "vintage 类指标需要队列与账龄两个分组维度，不能再叠加其他分组",
+                        *missing,
+                        reason="out_of_scope",
+                        code="vintage_dims_full",
                     )
                 )
             else:
-                intent = intent.model_copy(update={"dimensions": [pair.cohort, *intent.dimensions]})
+                # 没说账龄就逐期展示：账龄是这类指标的观察轴，没有可枚举的单点取值可供澄清
+                # 队列维度放前、账龄维度放后，结果表按「队列 × 账龄」读
+                dims = [
+                    *(n for n in missing if n == pair.cohort),
+                    *intent.dimensions,
+                    *(n for n in missing if n == pair.age),
+                ]
+                intent = intent.model_copy(update={"dimensions": dims})
                 out.append(
                     _viol(
                         "V04",
                         Action.FIXED,
-                        f"vintage 类指标补入队列维度 {pair.cohort}",
-                        pair.cohort,
+                        "vintage 类指标补入维度 " + "、".join(missing),
+                        *missing,
+                        code="vintage_axes_added",
                     )
                 )
     return out, intent

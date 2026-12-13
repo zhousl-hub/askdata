@@ -25,3 +25,10 @@ class Settings(BaseSettings):
     embedding_model: str
     # 向量维度，必须与 term_vector.embedding 的列定义一致
     embedding_dimensions: int = Field(gt=0)
+
+    # 意图生成用的大模型，OpenAI 兼容的 /chat/completions 接口，只发送问题与合同元数据
+    llm_base_url: str
+    llm_api_key: SecretStr
+    llm_model: str
+    # 单次调用超时（秒），规格为 15 秒，超时按 error 终止，不重试
+    llm_timeout_s: float = Field(gt=0)

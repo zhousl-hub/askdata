@@ -29,6 +29,7 @@ test: ## 运行测试
 .PHONY: migrate
 migrate: ## 对业务库执行迁移到最新版本
 	uv run --env-file $(ENV_FILE) alembic upgrade head
+	uv run --env-file $(ENV_FILE) python jobs/setup_checkpointer.py
 
 .PHONY: run
 run: ## 本地启动服务

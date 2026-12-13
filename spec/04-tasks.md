@@ -58,10 +58,10 @@
 
 | 任务 | 依据与可改范围 | 具体产物 | 完成证据 | 状态 |
 |---|---|---|---|---|
-| T14 动态 Schema 与模型调用 | 03 第五章。可改：`src/askdata/parsing/llm.py` | 按本轮候选生成 enum 收窄的 JSON Schema；温度 0 严格结构化输出 | 真实模型调用的请求与响应原文（脱敏后）；构造一个诱导幻觉的问题，确认输出名字仍在枚举内 | 待实施 |
-| T15 LangGraph 编排 | 02 运行边界。可改：`src/askdata/graph/` | 全链路节点、分支、中断恢复、Postgres checkpointer、运行上限 | 一次完整链路的节点耗时留痕；人为让预检失败，确认只重试一次后拒答 | 待实施 |
-| T16 澄清与拒答策略 | 01 S5/S7/S8、03 第 2.2 节。可改：`src/askdata/parsing/clarify.py` | 澄清优先级（跨线最高）、选项来自合同、2 次上限；7 类拒答原因 | 跨线同名问题的实际澄清输出；7 类拒答各一个样例的实际响应 | 待实施 |
-| T17 多轮追问 | 03 第 2.3 节。可改：`src/askdata/graph/`、`src/askdata/intent/` | 意图补丁生成与应用；切换业务线时降级为全新问题 | 四类追问（换维值、加维度、换指标、换时间）的两轮留痕；一次跨线追问被识别为新问题的留痕 | 待实施 |
+| T14 动态 Schema 与模型调用 | 03 第五章。可改：`src/askdata/parsing/`（schema、prompt、llm）、`src/askdata/app/settings.py` | 按本轮候选生成 enum 收窄的 JSON Schema；温度 0 严格结构化输出 | 真实模型调用的请求与响应原文（脱敏后）；构造一个诱导幻觉的问题，确认输出名字仍在枚举内 | 待验收 |
+| T15 LangGraph 编排 | 02 运行边界。可改：`src/askdata/graph/`、`jobs/setup_checkpointer.py`、`Makefile` | 全链路节点、分支、中断恢复、Postgres checkpointer、运行上限 | 一次完整链路的节点耗时留痕；人为让预检失败，确认只重试一次后拒答 | 待验收 |
+| T16 澄清与拒答策略 | 01 S5/S7/S8、03 第 2.2 节。可改：`src/askdata/parsing/clarify.py`、`src/askdata/intent/validate.py`（V04 的违规码与队列轴补入） | 澄清优先级（跨线最高）、选项来自合同、2 次上限；7 类拒答原因 | 跨线同名问题的实际澄清输出；7 类拒答各一个样例的实际响应 | 待验收 |
+| T17 多轮追问 | 03 第 2.3 节。可改：`src/askdata/graph/`、`src/askdata/intent/`（patch、models）、`src/askdata/parsing/followup.py` | 意图补丁生成与应用；切换业务线时降级为全新问题 | 四类追问（换维值、加维度、换指标、换时间）的两轮留痕；一次跨线追问被识别为新问题的留痕 | 待验收 |
 
 ### 第 5 轮 权限与隐私
 
