@@ -182,6 +182,8 @@ dimensions:
 measures:
   application_count:
     code: A01
+    unit: count
+    unit_label: 件
     title: 申请件数
     description: 统计期内的授信申请记录数，按申请日期归属
     type: count
@@ -199,6 +201,7 @@ measures:
 
   approval_rate:
     code: A02
+    unit: percent
     title: 授信通过率
     description: 统计期内审批通过的申请数除以申请总数，按申请日期归属
     type: ratio
@@ -218,6 +221,7 @@ measures:
 
   avg_disbursement:
     code: A03
+    unit: yuan
     title: 件均放款额
     description: 统计期内放款总额除以放款笔数，按放款日期归属
     type: ratio
@@ -236,6 +240,7 @@ measures:
 
   disbursement_amount:
     code: A04
+    unit: yuan
     title: 放款金额
     description: 统计期内的放款金额合计，按放款日期归属
     type: sum
@@ -253,6 +258,8 @@ measures:
 
   disbursement_count:
     code: A05
+    unit: count
+    unit_label: 笔
     title: 放款笔数
     description: 统计期内的放款记录数，按放款日期归属
     type: count
@@ -270,6 +277,7 @@ measures:
 
   outstanding_balance:
     code: A06
+    unit: yuan
     title: 在贷余额
     description: 账期月末的借据在贷余额合计。该指标为时点值，跨期不可累加，查询时间只能落在单个账期月或按月分组
     type: sum
@@ -288,6 +296,8 @@ measures:
 
   active_borrower_count:
     code: A07
+    unit: count
+    unit_label: 户
     title: 在贷户数
     description: 账期月末仍有在贷余额的去重客户数。该指标为时点值，跨期不可累加
     type: count_distinct
@@ -308,6 +318,7 @@ measures:
 
   fpd30_rate:
     code: A08
+    unit: percent
     title: FPD30 首逾率
     description: 首期还款逾期超过 30 天的放款额占已过观察期放款额的比例，按放款日期归属。分母只含首期已过观察期的借据
     type: ratio
@@ -332,6 +343,7 @@ measures:
 
   m1_plus_overdue_rate:
     code: A09
+    unit: percent
     title: M1+ 逾期率
     description: 逾期 1 天及以上的在贷余额占在贷余额的比例。该指标为时点值，跨期不可累加
     type: ratio
@@ -355,6 +367,7 @@ measures:
 
   m3_plus_overdue_rate:
     code: A10
+    unit: percent
     title: M3+ 逾期率
     description: 逾期 61 天及以上（逾期阶段不低于 M3）的在贷余额占在贷余额的比例。与 90+ 不良率阈值不同，使用前需澄清。该指标为时点值，跨期不可累加
     type: ratio
@@ -378,6 +391,7 @@ measures:
 
   m0_m1_migration_rate:
     code: A11
+    unit: percent
     title: M0 到 M1 迁徙率
     description: 上月正常的借据本月迁入 M1 的余额，除以上月正常借据的上月余额。该指标为时点值，跨期不可累加
     type: ratio
@@ -404,6 +418,7 @@ measures:
 
   vintage_m3_rate:
     code: A12
+    unit: percent
     title: vintage M3+ 不良率
     description: 某放款月份队列中曾达到 M3+ 的借据放款额，占该队列放款额的比例。分子分母都用放款额，已结清与已核销借据仍留在分子分母中，曲线不受余额自然下降影响。队列本身就是时间，不支持同比环比
     type: ratio
@@ -425,6 +440,7 @@ measures:
 
   recovery_rate:
     code: A13
+    unit: percent
     title: 回收率
     description: 当月回收额占月初逾期余额的比例，分母为上月逾期余额。分子可加、分母不可加，所以按时点值处理，跨期不可累加
     type: ratio
@@ -443,6 +459,7 @@ measures:
 
   npl_90_rate:
     code: A14
+    unit: percent
     title: 90+ 不良率
     description: 逾期 91 天及以上（逾期阶段不低于 M4）的在贷余额占在贷余额的比例，与监管不良贷款口径对齐。与 M3+ 逾期率阈值不同，使用前需澄清。该指标为时点值，跨期不可累加
     type: ratio

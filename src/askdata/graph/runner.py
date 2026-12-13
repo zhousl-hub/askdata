@@ -8,6 +8,7 @@
 
 import asyncio
 import uuid
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -16,6 +17,8 @@ from langgraph.checkpoint.base import BaseCheckpointSaver
 from langgraph.types import Command
 
 from askdata.answer.checks import Finding, QueryResult
+from askdata.answer.compose import Answer
+from askdata.answer.evidence import Evidence
 from askdata.graph.flow import Flow
 from askdata.graph.state import END_TO_END_TIMEOUT_S, Deps, LlmRecord, TurnState, TurnStatus
 from askdata.graph.trace import write_trace
@@ -23,6 +26,20 @@ from askdata.intent.models import Clarification, Decision, QueryIntent, Resolved
 from askdata.parsing.clarify import ClarifyChoiceError
 from askdata.security.builder import build_context
 from askdata.store.masking import MaskingError
+
+# 阶段回调：节点名与该节点的状态更新。前端的阶段进度由它驱动
+StageCallback = Callable[[str, dict[str, Any]], Awaitable[None]]
+# 对外报告阶段的节点
+_REPORTED_NODES = frozenset({"map", "compile"})
+
+
+@dataclass(frozen=True)
+class PendingClarify:
+    """一个正在等待用户回答的澄清。"""
+
+    user_id: str
+    conversation_id: str
+    option_members: tuple[str, ...]
 
 
 @dataclass(frozen=True)
@@ -42,6 +59,8 @@ class TurnResult:
     sql: str | None
     result: QueryResult | None
     findings: tuple[Finding, ...]
+    answer: Answer | None
+    evidence: Evidence | None
     llm_calls: tuple[LlmRecord, ...]
     timings_ms: dict[str, float]
 
@@ -66,6 +85,8 @@ def _to_result(ticket: str, values: dict[str, Any]) -> TurnResult:
         sql=compiled.sql if compiled is not None else None,
         result=values.get("result"),
         findings=tuple(values.get("findings", ())),
+        answer=values.get("answer"),
+        evidence=values.get("evidence"),
         llm_calls=tuple(values.get("llm_calls", ())),
         timings_ms=dict(values.get("timings", {})),
     )
@@ -87,6 +108,7 @@ class TurnRunner:
         conversation_id: str,
         user_id: str,
         as_of: datetime,
+        on_stage: StageCallback | None = None,
     ) -> TurnResult:
         # 先确认身份能构造出安全上下文：用户不存在或缺属性时请求在这里被拒绝，什么都不写
         build_context(user_id, self._deps.directory, self._deps.index.contract)
@@ -114,7 +136,7 @@ class TurnRunner:
             "llm_calls": [],
             "timings": {},
         }
-        return await self._drive(ticket, initial)
+        return await self._drive(ticket, initial, on_stage=on_stage)
 
     async def _masking_failed(
         self,
@@ -152,7 +174,21 @@ class TurnRunner:
         )
         return _to_result(ticket, values)
 
-    async def resume(self, ticket: str, choice: str) -> TurnResult:
+    async def pending(self, ticket: str) -> PendingClarify | None:
+        """该提问当前是否在等澄清回答。"""
+        snapshot = await self._app.aget_state(self._config(ticket))
+        plan = snapshot.values.get("plan")
+        if not snapshot.next or plan is None:
+            return None
+        return PendingClarify(
+            user_id=snapshot.values["user_id"],
+            conversation_id=snapshot.values["conversation_id"],
+            option_members=tuple(plan.clarification.option_members),
+        )
+
+    async def resume(
+        self, ticket: str, choice: str, on_stage: StageCallback | None = None
+    ) -> TurnResult:
         """用户对澄清的回答。选择不在选项里直接报错，不消耗中断点。"""
         config = self._config(ticket)
         snapshot = await self._app.aget_state(config)
@@ -161,16 +197,23 @@ class TurnRunner:
             raise ClarifyChoiceError("该提问没有等待回答的澄清")
         if choice not in plan.clarification.option_members:
             raise ClarifyChoiceError(f"{choice} 不在选项 {plan.clarification.option_members} 内")
-        return await self._drive(ticket, Command(resume=choice), snapshot.values)
+        return await self._drive(ticket, Command(resume=choice), snapshot.values, on_stage=on_stage)
 
     async def _drive(
-        self, ticket: str, payload: Any, known: dict[str, Any] | None = None
+        self,
+        ticket: str,
+        payload: Any,
+        known: dict[str, Any] | None = None,
+        on_stage: StageCallback | None = None,
     ) -> TurnResult:
         config = self._config(ticket)
         base = dict(payload) if isinstance(payload, dict) else dict(known or {})
         try:
             async with asyncio.timeout(END_TO_END_TIMEOUT_S):
-                await self._app.ainvoke(payload, config)
+                async for chunk in self._app.astream(payload, config, stream_mode="updates"):
+                    for node, update in chunk.items():
+                        if on_stage is not None and node in _REPORTED_NODES and update:
+                            await on_stage(node, update)
         except TimeoutError:
             snapshot = await self._app.aget_state(config)
             values = {**base, **snapshot.values}

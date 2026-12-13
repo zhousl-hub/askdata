@@ -127,14 +127,14 @@ async def write_trace(
                 contract_version, prompt_version, model, parser, candidates, decision,
                 resolved_time, compiled_query, expanded_sql, row_count, truncated,
                 suppressed_rows, result_fingerprint, status, refuse_reason, error_code,
-                latency_ms, llm_tokens
+                latency_ms, llm_tokens, evidence
             ) VALUES (
                 %(turn_id)s, %(conversation_id)s, %(user_id)s, %(asked_at)s, %(question)s,
                 %(line)s, %(contract_version)s, %(prompt_version)s, %(model)s, %(parser)s,
                 %(candidates)s::jsonb, %(decision)s::jsonb, %(resolved)s::jsonb,
                 %(compiled)s::jsonb, %(sql)s, %(row_count)s, %(truncated)s, %(suppressed)s,
                 %(fingerprint)s, %(status)s, %(refuse_reason)s, %(error_code)s,
-                %(latency)s::jsonb, %(llm_tokens)s::jsonb
+                %(latency)s::jsonb, %(llm_tokens)s::jsonb, %(evidence)s::jsonb
             )
             ON CONFLICT (turn_id) DO UPDATE SET
                 business_line = EXCLUDED.business_line, parser = EXCLUDED.parser,
@@ -145,7 +145,8 @@ async def write_trace(
                 result_fingerprint = EXCLUDED.result_fingerprint, status = EXCLUDED.status,
                 refuse_reason = EXCLUDED.refuse_reason, error_code = EXCLUDED.error_code,
                 latency_ms = EXCLUDED.latency_ms, llm_tokens = EXCLUDED.llm_tokens,
-                model = EXCLUDED.model, prompt_version = EXCLUDED.prompt_version
+                model = EXCLUDED.model, prompt_version = EXCLUDED.prompt_version,
+                evidence = EXCLUDED.evidence
             """,
             {
                 "turn_id": state["turn_id"],
@@ -172,6 +173,7 @@ async def write_trace(
                 "error_code": state.get("error_code"),
                 "latency": to_json(state.get("timings", {})),
                 "llm_tokens": to_json(llm_tokens) if llm_tokens is not None else None,
+                "evidence": to_json(state["evidence"]) if "evidence" in state else None,
             },
         )
         if state["status"] == "answered" and intent is not None:

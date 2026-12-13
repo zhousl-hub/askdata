@@ -52,6 +52,9 @@ class FileDirectory:
             raise IdentityError(f"{path.name}: {exc}") from exc
         return cls(users)
 
+    def user_ids(self) -> list[str]:
+        return list(self._users)
+
     def lookup(self, user_id: str) -> UserEntry:
         entry = self._users.get(user_id)
         if entry is None:

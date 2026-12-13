@@ -19,6 +19,8 @@ from pydantic import BaseModel
 # 进入状态的类型所在的模块
 _STATE_MODULES = (
     "askdata.answer.checks",
+    "askdata.answer.compose",
+    "askdata.answer.evidence",
     "askdata.compile.execute",
     "askdata.compile.models",
     "askdata.compile.post",

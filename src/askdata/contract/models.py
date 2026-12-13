@@ -29,6 +29,9 @@ FilterOp = Literal["=", "!=", ">", ">=", "<", "<="]
 MeasureType = Literal["sum", "count", "count_distinct", "ratio", "function"]
 Aggregation = Literal["sum", "count", "count_distinct"]
 TableKind = Literal["fact", "dim"]
+# 度量的展示单位。yuan 金额（元），count 计数（需 unit_label，如「笔」），percent 比率（存小数，
+# 展示为百分数），multiple 倍数（如用量偏离度 1.2 表示 1.2 倍），days 天数
+Unit = Literal["yuan", "count", "percent", "multiple", "days"]
 
 # 相对时间词表。意图模型（T06）与时间解析器（T07）复用这一份，不另建
 RelativeToken = Literal[
@@ -115,6 +118,9 @@ class Measure(Strict):
     line: BusinessLine
     title: NonBlank
     description: NonBlank
+    unit: Unit
+    # 计数类的量词（笔、户、家……），其余单位不允许写
+    unit_label: NonBlank | None = None
     type: MeasureType
     table: Identifier
     # sum / count / count_distinct 用 component；ratio 用 numerator 与 denominator；
@@ -141,6 +147,8 @@ class Measure(Strict):
 
     @model_validator(mode="after")
     def _check_shape(self) -> Self:
+        if (self.unit == "count") != (self.unit_label is not None):
+            raise ValueError("计数类度量必须且只有计数类度量写 unit_label")
         if self.type in ("sum", "count", "count_distinct"):
             if self.component is None or self.component.agg != self.type:
                 raise ValueError(f"{self.type} 度量必须有且只有一个同类型的 component")

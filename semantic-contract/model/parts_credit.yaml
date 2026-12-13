@@ -183,6 +183,7 @@ dimensions:
 measures:
   credit_limit_total:
     code: B01
+    unit: yuan
     title: 授信额度总量
     description: 账期月末经销商授信额度合计。额度是经销商级属性，取自经销商月快照。该指标为时点值，跨期不可累加
     type: sum
@@ -200,6 +201,7 @@ measures:
 
   limit_utilization:
     code: B02
+    unit: percent
     title: 额度占用率
     description: 账期月末已用额度占授信额度的比例，取自经销商月快照。该指标为时点值，跨期不可累加
     type: ratio
@@ -218,6 +220,7 @@ measures:
 
   ar_balance:
     code: B03
+    unit: yuan
     title: 应收账款余额
     description: 账期月末的应收账款余额合计。该指标为时点值，跨期不可累加
     type: sum
@@ -236,6 +239,7 @@ measures:
 
   ar_overdue_balance:
     code: B04
+    unit: yuan
     title: 超期应收余额
     description: 账期月末已超过账期的应收余额合计，账期起算点为发货日，无宽限期。该指标为时点值，跨期不可累加
     type: sum
@@ -256,6 +260,7 @@ measures:
 
   ar_overdue_90_share:
     code: B05
+    unit: percent
     title: 超期 90 天以上占比
     description: 超期 90 天及以上的应收余额占应收账款余额的比例。该指标为时点值，跨期不可累加
     type: ratio
@@ -278,6 +283,7 @@ measures:
 
   collection_rate:
     code: B06
+    unit: percent
     title: 回款率
     description: 当月实际回款额占当月到期应收额的比例，按账期月累计
     type: ratio
@@ -296,6 +302,7 @@ measures:
 
   dso:
     code: B07
+    unit: days
     title: DSO 平均回款天数
     description: 期末应收余额除以期间发货额，再乘以区间天数。区间天数来自解析后的时间，不来自任何列。该指标为时点值，跨期不可累加
     type: function
@@ -316,6 +323,7 @@ measures:
 
   external_purchase_share:
     code: B08
+    unit: percent
     title: 外采金额占比
     description: 经销商申报的非厂家渠道采购金额占采购总额的比例。外采来自经销商进销存自行申报，隐瞒不报的部分看不到，所以该占比是下限而不是真实外采比例
     type: ratio
@@ -334,6 +342,7 @@ measures:
 
   outsource_resale_amount:
     code: B09
+    unit: yuan
     title: 外采外销疑似金额
     description: 命中外采外销规则的进销存记录上的外销金额。规则为当月外采数量不低于 3 件且外销数量不低于外采数量的一半，是规则命中不是核查结论
     type: sum
@@ -354,6 +363,7 @@ measures:
 
   watchlist_usage_deviation:
     code: B10
+    unit: multiple
     title: 关注件用量偏离度
     description: 关注件实际领用量除以基准用量，1.0 表示与基准持平，大于 1 表示用量偏高。基准用量为工单数乘以配件每单标准用量，由数仓维护
     type: ratio
@@ -378,6 +388,8 @@ measures:
 
   watchlist_anomaly_dealer_count:
     code: B11
+    unit: count
+    unit_label: 家
     title: 关注件用量异常经销商数
     description: 当月存在关注件用量异常的去重经销商数。异常规则为领用量不低于基准用量 2 倍且超出基准至少 5 件，是规则命中不是核查结论
     type: count_distinct
@@ -400,6 +412,8 @@ measures:
 
   suspected_fake_order_count:
     code: B12
+    unit: count
+    unit_label: 单
     title: 疑似虚假工单数
     description: 命中虚假工单规则的工单数，规则为同车同品类 30 天内重复维修、同店同一小时集中创建 8 张及以上、用料与车型适配不符三者任一，是规则命中不是核查结论
     type: count
@@ -419,6 +433,7 @@ measures:
 
   suspected_fake_order_share:
     code: B13
+    unit: percent
     title: 疑似虚假工单占比
     description: 命中虚假工单规则的工单数占工单总数的比例，是规则命中不是核查结论。与异常流向发货占比容易混淆，使用前需澄清
     type: ratio
@@ -440,6 +455,7 @@ measures:
 
   abnormal_flow_amount:
     code: B14
+    unit: yuan
     title: 异常流向发货金额
     description: 命中异常流向规则的发货金额，规则为实际收货区域不等于经销商授权区域，或收货方未登记，是规则命中不是核查结论
     type: sum
@@ -460,6 +476,7 @@ measures:
 
   abnormal_flow_share:
     code: B15
+    unit: percent
     title: 异常流向发货占比
     description: 命中异常流向规则的发货金额占发货总额的比例，是规则命中不是核查结论。与疑似虚假工单占比容易混淆，使用前需澄清
     type: ratio

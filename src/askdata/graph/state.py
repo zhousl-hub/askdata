@@ -11,6 +11,8 @@ from typing import Literal, TypedDict
 from psycopg_pool import AsyncConnectionPool
 
 from askdata.answer.checks import Finding, QueryResult
+from askdata.answer.compose import Answer
+from askdata.answer.evidence import Evidence
 from askdata.compile.execute import QueryRun
 from askdata.compile.models import CompiledQuery
 from askdata.contract.index import ContractIndex
@@ -101,6 +103,8 @@ class TurnState(TypedDict, total=False):
     run: QueryRun
     result: QueryResult
     findings: list[Finding]
+    answer: Answer
+    evidence: Evidence
 
     # 澄清
     plan: ClarifyPlan | None

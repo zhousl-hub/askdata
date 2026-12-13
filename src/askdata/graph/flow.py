@@ -34,6 +34,8 @@ from langgraph.graph import END, START, StateGraph
 from langgraph.types import interrupt
 
 from askdata.answer.checks import build_result, inspect_result
+from askdata.answer.compose import build_answer
+from askdata.answer.evidence import build_evidence
 from askdata.compile.boundary import BoundaryViolationError
 from askdata.compile.compiler import compile_query
 from askdata.compile.execute import run
@@ -414,7 +416,23 @@ class Flow:
     async def check(self, state: TurnState) -> Update:
         result = build_result(state["run"])
         findings = inspect_result(state["compiled"], state["run"], result)
-        return {"result": result, "findings": findings, "status": "answered"}
+        index = self._d.index
+        answer = build_answer(index, state["intent"], state["compiled"], result, findings)
+        evidence = build_evidence(
+            index,
+            state["intent"],
+            state["compiled"],
+            self._security(state),
+            state.get("parser", "rule"),
+            result.data_as_of,
+        )
+        return {
+            "result": result,
+            "findings": findings,
+            "answer": answer,
+            "evidence": evidence,
+            "status": "answered",
+        }
 
     async def clarify_emit(self, state: TurnState) -> Update:
         plan = state["plan"]

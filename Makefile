@@ -10,12 +10,13 @@ sync: ## 安装依赖
 	uv sync
 
 .PHONY: lint
-lint: ## 代码检查：ruff、mypy、sqlfluff、shellcheck
+lint: ## 代码检查：ruff、mypy、sqlfluff、shellcheck、前端 tsc 与 oxlint
 	uv run ruff check .
 	uv run ruff format --check .
 	uv run mypy
 	uv run sqlfluff lint db
 	uvx --from shellcheck-py shellcheck scripts/*.sh
+	cd web && npx tsc -b && npx oxlint
 
 .PHONY: format
 format: ## 自动格式化与可自动修复的检查项
@@ -34,3 +35,7 @@ migrate: ## 对业务库执行迁移到最新版本
 .PHONY: run
 run: ## 本地启动服务
 	uv run --env-file $(ENV_FILE) uvicorn askdata.app.main:app --reload --port 8000
+
+.PHONY: web
+web: ## 本地启动前端（端口 5173，接口代理到 8000）
+	cd web && npm install && npm run dev
