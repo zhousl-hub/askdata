@@ -11,6 +11,7 @@ from collections.abc import Mapping
 from typing import Protocol
 
 from askdata.contract.models import BusinessLine, Dimension
+from askdata.textnorm import normalize
 
 _MONTH_START = re.compile(r"^\d{4}-(0[1-9]|1[0-2])-01$")
 
@@ -44,6 +45,6 @@ def canonical_value(dim: Dimension, raw: str, resolver: ValueResolver) -> str | 
         if raw in dim.value_labels:
             return raw
         for code, label in dim.value_labels.items():
-            if raw == label:
+            if normalize(raw) == normalize(label):
                 return code
     return resolver.canonical(dim.line, dim.name, raw)

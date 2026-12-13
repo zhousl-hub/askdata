@@ -248,7 +248,8 @@ class RelativeRange(BaseModel):
         "last_n_days",
         "last_n_months",
     ]
-    n: int | None = Field(default=None, ge=1, le=36)
+    # last_n_days 不超过 366，last_n_months 不超过 36
+    n: int | None = Field(default=None, ge=1, le=366)
 
 
 class AbsoluteRange(BaseModel):

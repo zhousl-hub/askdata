@@ -40,19 +40,19 @@
 | 任务 | 依据与可改范围 | 具体产物 | 完成证据 | 状态 |
 |---|---|---|---|---|
 | T05 类型化合同 | 03 第一章，指标内容按 **1.4 登记表**逐条落实。可改：`semantic-contract/model/`、`src/askdata/contract/` | 1.4 中的 29 个指标与 8 个内部主体计数度量；度量只用 1.2 的封闭类型，合同中无 SQL 公式字符串；关联至多一跳；跨线同名按 1.4 的成对表登记 | 合同加载后输出的成员清单；每个度量的 `owner`、`time_semantics`、`subject_count_measure` 非空的检查脚本输出；无 SQL 公式字符串与无跨线引用的检查输出 | 完成（见 05 AC-R2-01 至 05；描述与 owner 签字见 Q16） |
-| T06 意图模型与校验 | 03 第二、三章。可改：`src/askdata/intent/`、`src/askdata/contract/index.py` | Pydantic 意图模型与决定；V01-V10 校验；V04 的三条时间语义子规则与粒度规则 | 对每条校验规则各跑一个正例一个反例，输出实际校验结果 | 待验收 |
-| T07 时间解析器 | 03 第 2.5 节，日历配置按 **1.6 节**。可改：`src/askdata/intent/timeres.py`、`tests/` | 纯函数解析器，支持公司财年与自然月/周/季；区间平移供 yoy/mom/pop 使用 | 单元测试覆盖「上个月」「近 30 天」「本季度」「上上周」「年初至今」，固定 `as_of` 可重复 | 待验收 |
-| T08 编译与执行 | 03 第 4.2 节。可改：`src/askdata/compile/`、`src/askdata/security/context.py`（仅数据结构） | `compile_query()` 纯函数；ratio 展开分量；sqlglot 渲染与越界检查；只读执行；post_compute 中的 Decimal 相除与增长率 | 手写 5 份意图（含一份 vintage、一份时点快照），输出各自的编译计划、展开 SQL 与结果；与人工写的对照 SQL 结果逐一比对 | 待验收 |
-| T09 结果校验 | 01 场景 S10、03 第 2.6 节。可改：`src/askdata/answer/checks.py` | 空结果、截断（含补发计数查询）、数据截至时间、对比期无数据、Decimal 解析 | 构造五种情况各跑一次，输出实际的校验结论 | 待验收 |
+| T06 意图模型与校验 | 03 第二、三章。可改：`src/askdata/intent/`、`src/askdata/contract/index.py` | Pydantic 意图模型与决定；V01-V10 校验；V04 的三条时间语义子规则与粒度规则 | 对每条校验规则各跑一个正例一个反例，输出实际校验结果 | 完成（见 05 AC-R2-07、08） |
+| T07 时间解析器 | 03 第 2.5 节，日历配置按 **1.6 节**。可改：`src/askdata/intent/timeres.py`、`tests/` | 纯函数解析器，支持公司财年与自然月/周/季；区间平移供 yoy/mom/pop 使用 | 单元测试覆盖「上个月」「近 30 天」「本季度」「上上周」「年初至今」，固定 `as_of` 可重复 | 完成（见 05 AC-R2-09） |
+| T08 编译与执行 | 03 第 4.2 节。可改：`src/askdata/compile/`、`src/askdata/security/context.py`（仅数据结构） | `compile_query()` 纯函数；ratio 展开分量；sqlglot 渲染与越界检查；只读执行；post_compute 中的 Decimal 相除与增长率 | 手写 5 份意图（含一份 vintage、一份时点快照），输出各自的编译计划、展开 SQL 与结果；与人工写的对照 SQL 结果逐一比对 | 完成（见 05 AC-R2-10） |
+| T09 结果校验 | 01 场景 S10、03 第 2.6 节。可改：`src/askdata/answer/checks.py` | 空结果、截断（含补发计数查询）、数据截至时间、对比期无数据、Decimal 解析 | 构造五种情况各跑一次，输出实际的校验结论 | 完成（见 05 AC-R2-11） |
 
 ### 第 3 轮 术语理解与规则解析
 
 | 任务 | 依据与可改范围 | 具体产物 | 完成证据 | 状态 |
 |---|---|---|---|---|
-| T10 索引构建 | 02 M2。可改：`jobs/build_index.py` | 从已发布合同构建 Aho-Corasick 词典与 pgvector 向量索引 | 构建命令输出的词条数与向量数；合同改一个别名后重建，索引中出现新别名 | 待实施 |
-| T11 维值字典刷新 | 03 `value_source`、`modules/M2-术语理解.md`。可改：`jobs/refresh_values.py` | 用数仓只读账号、按合同声明的表与列生成固定形状的去重查询；不接受外部传入的 SQL 片段；高基数维度跳过 | 刷新命令输出的维度与值数量、实际执行的去重 SQL；高基数维度确认未入自动机 | 待实施 |
-| T12 映射与打分 | 03 第 2.4 节。可改：`src/askdata/mapping/` | 精确匹配、分词模糊匹配、向量召回、打分合并、可见性过滤、歧义标记（含 `cross_line`） | 20 条真实问法的候选集输出，逐条人工核对命中与分数来源 | 待实施 |
-| T13 规则解析器 | 01 范围、02 A02。可改：`src/askdata/parsing/rules.py` | 高频形状的规则模板，命中时产出 Decision，`parser=rule` | 规则命中率统计；命中样本的端到端耗时与模型调用次数为 0 的留痕 | 待实施 |
+| T10 索引构建 | 02 M2。可改：`jobs/build_index.py`、`src/askdata/mapping/`（词典、向量化客户端、向量索引）、`migrations/` | 从已发布合同构建 Aho-Corasick 词典与 pgvector 向量索引 | 构建命令输出的词条数与向量数；合同改一个别名后重建，索引中出现新别名 | 完成 |
+| T11 维值字典刷新 | 03 `value_source`、`modules/M2-术语理解.md`。可改：`jobs/refresh_values.py`、`src/askdata/mapping/values.py`、`migrations/` | 用数仓只读账号、按合同声明的表与列生成固定形状的去重查询；不接受外部传入的 SQL 片段；高基数维度跳过 | 刷新命令输出的维度与值数量、实际执行的去重 SQL；高基数维度确认未入自动机 | 完成 |
+| T12 映射与打分 | 03 第 2.4 节。可改：`src/askdata/mapping/`、`src/askdata/textnorm.py`、合同别名与业务线说法 | 精确匹配、分词模糊匹配、向量召回、打分合并、可见性过滤、歧义标记（含 `cross_line`） | 20 条真实问法的候选集输出，逐条人工核对命中与分数来源 | 完成 |
+| T13 规则解析器 | 01 范围、02 A02。可改：`src/askdata/parsing/rules.py` | 高频形状的规则模板，命中时产出 Decision，`parser=rule` | 规则命中率统计；命中样本的端到端耗时与模型调用次数为 0 的留痕 | 完成 |
 
 ### 第 4 轮 模型意图与澄清
 

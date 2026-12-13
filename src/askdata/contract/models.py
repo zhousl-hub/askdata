@@ -87,13 +87,16 @@ class DefaultTime(Strict):
     """用户没说时间时的合同默认值，回答里必须明示。"""
 
     token: RelativeToken
-    n: int | None = Field(default=None, ge=1, le=36)
+    n: int | None = Field(default=None, ge=1, le=366)
 
     @model_validator(mode="after")
     def _check_n(self) -> Self:
         needs_n = self.token in ("last_n_days", "last_n_months")
         if needs_n != (self.n is not None):
             raise ValueError("只有 last_n_days / last_n_months 需要且必须给 n")
+        # 近 N 天最多一年，近 N 个月最多三年
+        if self.token == "last_n_months" and self.n is not None and self.n > 36:
+            raise ValueError("last_n_months 的 n 不能超过 36")
         return self
 
 
@@ -242,6 +245,9 @@ class SubjectCount(Strict):
 
 class LineContract(Strict):
     line: BusinessLine
+    # 业务线的中文名与用户明示业务线的说法，M2 业务线判定用
+    title: NonBlank
+    aliases: tuple[NonBlank, ...] = Field(min_length=1)
     tables: tuple[Table, ...]
     joins: tuple[Join, ...]
     dimensions: tuple[Dimension, ...]

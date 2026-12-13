@@ -18,3 +18,10 @@ class Settings(BaseSettings):
     app_dsn: SecretStr
     # 数仓连接上的 statement_timeout（毫秒），规格为 30 秒
     dw_statement_timeout_ms: int = Field(gt=0)
+
+    # 向量化服务，OpenAI 兼容的 /embeddings 接口。只发送合同元数据与用户问题，不发送数仓数据
+    embedding_base_url: str
+    embedding_api_key: SecretStr
+    embedding_model: str
+    # 向量维度，必须与 term_vector.embedding 的列定义一致
+    embedding_dimensions: int = Field(gt=0)

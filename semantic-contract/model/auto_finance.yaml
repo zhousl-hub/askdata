@@ -1,6 +1,9 @@
 # 主线 A：汽车金融。度量清单依据 spec/03-contracts.md 1.4
 # owner 为占位角色，待落到具体负责人（Q16）；描述措辞同样待负责人签字
 line: auto_finance
+# 用户明示业务线时的说法（M2 业务线判定第 1 条）。单独的「车贷」不登记：它是产品取值「新车贷」「二手车贷」的一部分
+title: 汽车金融
+aliases: [汽车金融, 汽车金融线, 汽车金融业务, 金融线, 车贷线, 车贷业务]
 
 tables:
   af_dim_customer:
@@ -85,6 +88,7 @@ dimensions:
     columns:
       af_fct_disbursement: term_months
     value_source: { table: af_fct_disbursement, column: term_months }
+    value_labels: { "12": 12 期, "24": 24 期, "36": 36 期, "48": 48 期 }
 
   decision:
     title: 审批结果

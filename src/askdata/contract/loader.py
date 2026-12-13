@@ -23,7 +23,7 @@ LINE_FILES: dict[BusinessLine, str] = {
     "auto_finance": "auto_finance.yaml",
     "parts_credit": "parts_credit.yaml",
 }
-_LINE_KEYS = {"line", "tables", "joins", "dimensions", "measures"}
+_LINE_KEYS = {"line", "title", "aliases", "tables", "joins", "dimensions", "measures"}
 
 
 class ContractLoadError(Exception):
@@ -91,6 +91,8 @@ def _build_line(expected: BusinessLine, file_name: str, data: dict[str, Any]) ->
         return LineContract.model_validate(
             {
                 "line": expected,
+                "title": data.get("title"),
+                "aliases": data.get("aliases"),
                 "tables": tables,
                 "joins": joins,
                 "dimensions": dimensions,

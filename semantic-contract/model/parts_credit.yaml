@@ -2,6 +2,9 @@
 # owner 为占位角色，待落到具体负责人（Q16）；稽核阈值待确认（Q18）
 # 稽核类指标里的「疑似」「异常」都是规则命中，不是核查结论
 line: parts_credit
+# 用户明示业务线时的说法（M2 业务线判定第 1 条）
+title: 汽车备件
+aliases: [汽车备件, 汽车备件线, 备件线, 备件业务, 备件]
 
 tables:
   pc_dim_dealer:
@@ -363,7 +366,7 @@ measures:
       agg: sum
       column: baseline_usage_qty
       filters: [{ column: is_watchlist, op: "=", value: 1 }]
-    aliases: [关注件用量偏离度, 用量偏离度, 关注件用量偏离]
+    aliases: [关注件用量偏离度, 用量偏离度, 关注件用量偏离, 关注件用量异常, 用量异常]
     owner: 备件稽核口径负责人
     time_semantics: period
     time_dimension: stat_month

@@ -16,6 +16,10 @@ dependencies = [
     "structlog>=24.4",
     "pyyaml>=6.0.4",
     "sqlglot>=30.40.0",
+    "ahocorasick-rs>=1.0",
+    "httpx>=0.27",
+    "jieba>=0.42.1",
+    "rapidfuzz>=3.14.7",
 ]
 
 [dependency-groups]
@@ -24,7 +28,6 @@ dev = [
     "mypy>=1.13",
     "pytest>=8.3",
     "pytest-asyncio>=0.24",
-    "httpx>=0.27",
     "sqlfluff>=3.2",
     "pre-commit>=4.0",
     "types-pyyaml>=6.0.12.20261206",
@@ -79,6 +82,8 @@ ignore = [
 # 相对时间词的字段名叫 token，会被误判为密码
 "tests/*.py" = ["S101", "S106"]
 "src/askdata/intent/timeres.py" = ["S105"]
+"src/askdata/contract/models.py" = ["S105"]
+"src/askdata/parsing/timewords.py" = ["S106"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -90,6 +95,11 @@ files = ["src"]
 strict = true
 plugins = ["pydantic.mypy"]
 warn_unreachable = true
+
+[[tool.mypy.overrides]]
+# jieba 没有类型标注
+module = ["jieba"]
+ignore_missing_imports = true
 
 [tool.pydantic-mypy]
 init_forbid_extra = true

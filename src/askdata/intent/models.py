@@ -22,6 +22,7 @@ from askdata.contract.models import (
 )
 
 Granularity = Literal["day", "week", "month", "quarter", "year"]
+IntentFilterOp = Literal["equals", "notEquals", "gt", "gte", "lt", "lte", "inDateRange"]
 # 粒度由细到粗，供「分组不得细于时间列粒度」之类的比较
 GRANULARITY_RANK: dict[str, int] = {"day": 0, "week": 1, "month": 2, "quarter": 3, "year": 4}
 
@@ -57,7 +58,7 @@ class Filter(Strict):
     """对维度的过滤。`equals` 带多个值表示「属于其中之一」。"""
 
     member: Identifier
-    op: Literal["equals", "notEquals", "gt", "gte", "lt", "lte", "inDateRange"]
+    op: IntentFilterOp
     values: list[str] = Field(min_length=1, max_length=20)
 
 
