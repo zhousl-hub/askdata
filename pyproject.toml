@@ -1,0 +1,98 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "askdata"
+version = "0.1.0"
+description = "企业级智能问数：受治理的查询运行时"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.8",
+    "pydantic-settings>=2.4",
+    "psycopg[binary,pool]>=3.2",
+    "structlog>=24.4",
+]
+
+[dependency-groups]
+dev = [
+    "ruff>=0.8",
+    "mypy>=1.13",
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "httpx>=0.27",
+    "sqlfluff>=3.2",
+    "pre-commit>=4.0",
+]
+# 数据库迁移：只在部署与开发时使用，服务运行时不依赖
+migrate = [
+    "alembic>=1.14",
+    "sqlalchemy>=2.0",
+]
+
+[tool.uv]
+default-groups = ["dev", "migrate"]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/askdata"]
+
+# ---------------------------------------------------------------- ruff
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+extend-exclude = ["migrations/versions"]
+
+[tool.ruff.lint]
+select = [
+    "E", "W",   # pycodestyle
+    "F",        # pyflakes
+    "I",        # isort
+    "N",        # pep8-naming
+    "UP",       # pyupgrade
+    "B",        # bugbear
+    "C4",       # comprehensions
+    "SIM",      # simplify
+    "RUF",      # ruff 专有规则
+    "ASYNC",    # 异步代码中的阻塞调用
+    "S",        # bandit 安全检查
+    "PT",       # pytest 风格
+    "PTH",      # 使用 pathlib
+    "T20",      # 禁止遗留的 print
+    "DTZ",      # 禁止无时区的 datetime
+    "TCH",      # 仅类型检查用的导入放进 TYPE_CHECKING
+    "PERF",     # 性能反模式
+]
+ignore = [
+    # 项目注释与字符串使用中文，全角标点会被误判为易混淆字符
+    "RUF001", "RUF002", "RUF003",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# 一次性数据生成脚本：允许打印进度，SQL 语句中的表名来自脚本内的常量
+"jobs/*.py" = ["T201", "S608", "PERF401"]
+"tests/*.py" = ["S101"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+# ---------------------------------------------------------------- mypy
+[tool.mypy]
+python_version = "3.12"
+files = ["src"]
+strict = true
+plugins = ["pydantic.mypy"]
+warn_unreachable = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
+
+# ---------------------------------------------------------------- pytest
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+addopts = "-ra --strict-markers --strict-config"

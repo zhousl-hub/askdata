@@ -1,0 +1,41 @@
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-added-large-files
+      - id: check-merge-conflict
+      - id: check-toml
+      - id: check-yaml
+      - id: detect-private-key
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  # 项目自身的工具用本地版本，与 uv.lock 锁定的版本一致，避免版本漂移
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: ruff check
+        entry: uv run ruff check --fix
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff format
+        entry: uv run ruff format
+        language: system
+        types: [python]
+      - id: mypy
+        name: mypy
+        entry: uv run mypy
+        language: system
+        types: [python]
+        pass_filenames: false
+      - id: sqlfluff
+        name: sqlfluff lint
+        entry: uv run sqlfluff lint
+        language: system
+        files: ^db/.*\.sql$
+      - id: shellcheck
+        name: shellcheck
+        entry: uvx --from shellcheck-py shellcheck
+        language: system
+        files: ^scripts/.*\.sh$

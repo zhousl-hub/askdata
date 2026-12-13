@@ -1,0 +1,18 @@
+[sqlfluff]
+dialect = postgres
+templater = raw
+max_line_length = 120
+# 迁移里的 SQL 嵌在 Python 字符串中，不由 sqlfluff 检查；这里只管 db/ 下的 .sql 文件
+exclude_rules = ambiguous.column_count, structure.column_order
+
+[sqlfluff:rules:capitalisation.keywords]
+capitalisation_policy = upper
+
+[sqlfluff:rules:capitalisation.types]
+extended_capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.functions]
+extended_capitalisation_policy = lower
+
+[sqlfluff:rules:capitalisation.identifiers]
+extended_capitalisation_policy = lower

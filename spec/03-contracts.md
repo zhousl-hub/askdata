@@ -1,0 +1,539 @@
+# 03 数据、接口与状态约定
+
+版本：0.1。状态：草案。依据 `01-requirements.md` v0.3、`02-architecture.md` v0.1。
+
+跨模块共享的约定只写在这里，`modules/` 下的文档引用本文件章节编号，不复制内容。
+
+## 一、语义合同
+
+### 1.1 成员元数据
+
+合同是 git 仓库中的**类型化度量与维度定义**，不是任何外部语义层产品的模型。它由 Agent 进程内的编译器直接消费，不存在第二条查询入口。两条业务线各一组相互隔离的成员，首版禁止跨线。
+
+每个成员除名字、标题、描述与类型定义外，用 `meta` 承载代理需要的元数据。**这张表是整个系统口径治理的唯一来源**，后面的召回、校验、编译、回答、评测都从它派生。
+
+| meta 字段 | 适用于 | 必填 | 用途 |
+|---|---|---|---|
+| `line` | 全部 | 是 | 业务线：`auto_finance` / `parts_credit`。召回与校验都按它隔离 |
+| `aliases` | 全部 | 是 | 中文别名，进精确匹配词典 |
+| `owner` | 度量 | 是 | 口径负责人。没有负责人的指标不进合同 |
+| `time_semantics` | 度量 | 是 | `point_in_time` 时点快照 / `period` 时期累计 / `cohort` 账龄。决定时间处理方式与校验规则 |
+| `time_dimension` | 度量 | 是 | 该指标默认绑定的时间维度 |
+| `default_time` | 度量 | 是 | 用户没说时间时的合同默认值，回答中必须明示 |
+| `max_range_days` | 度量 | 是 | 允许的最大时间跨度 |
+| `compare` | 度量 | 否 | 该指标支持的对比类型集合，如 `[yoy, mom]`。对比不另建度量，由时间解析器平移区间后执行同一条查询（见 1.2）。未登记时该指标不支持该对比；`cohort` 类一律留空 |
+| `cohort_dimension` | `cohort` 类度量 | 是 | 队列维度（放款月份 / 发货月份）与账龄维度的名字对 |
+| `subject_count_measure` | 度量 | 是 | 该指标对应的主体去重计数度量名，用于最小聚合粒度判定 |
+| `ambiguous_with` | 度量 | 否 | 同线内易混指标，命中时触发澄清 |
+| `cross_line_homonym` | 度量 | 否 | 跨线同名词（如「逾期率」）。命中时**强制澄清**，不允许默认选一条线 |
+| `value_source` | 维度 | 否 | 维度值词典的刷新来源；高基数维度留空，只走向量召回 |
+| `grain` | 维度 | 否 | 维度的最小可展示粒度，用于判断是否逼近个体 |
+
+### 1.2 封闭的度量类型
+
+度量只能属于下表四类之一。**合同中不得出现任何 SQL 公式字符串**：口径由类型与分量声明表达，SQL 由编译器生成。表达不了的指标不进合同；能物化的先物化进事实表。
+
+| 类型 | 计算位置 | 规则 |
+|---|---|---|
+| `sum` / `count` / `count_distinct` | 数仓 | 按本次分组聚合 |
+| `ratio` | Python `Decimal` | 声明分子与分母两个分量，查询只取这两个分量。分组行按行相除；**合计行先把分量加总再除，禁止对比率取平均**。分母为 0 时结果为 `null`，展示上与 0% 区分 |
+| `yoy` / `mom` / `pop` | Python `Decimal` | 由时间解析器把绝对区间平移后，编译执行**同一条查询**，增长率在代码里算。不在 SQL 里做时间偏移 |
+| 具名函数 | Python 具名函数 | 合同只登记函数名与它需要的分量，不登记实现。函数在代码里注册，评测时与人工 SQL 对照。只有既不能物化进表、又无法用上面三类表达的指标才走这里 |
+
+**分量可以带一条合同声明的固定过滤。** 例如「逾期余额」是在 `outstanding_balance` 上加 `overdue_stage_level >= 1`。过滤条件只能是「列 比较运算符 字面量」的形式，不是 SQL 片段，编译器按结构展开。没有这一条，`M3+ 逾期率`、`超期应收占比` 这类指标就只能靠 SQL 公式表达，1.2 的封闭约束会立刻破功。
+
+**分子与分母的可加性不同时，按更严的那个登记时间语义。** 例如回收率的分子（当月回收额）可加、分母（月初不良余额）不可加，整体登记为 `point_in_time`，由 V04 强制收敛到单月或按月分组。否则「今年的回收率」会把 12 个月初的不良余额相加当分母。
+
+**分量必须在查询的分组切片下仍然成立。** 任何「先在别处算好一个总量、再放到行上」的列都不能用聚合函数以外的方式取。典型反例是把队列放款总额算好复制到每一行再用 `max` 取：一旦用户按渠道切片，拿到的还是整个队列的总额，分母偏大、不良率偏小，而且数字看起来完全正常。正确做法是把**借据自身的放款额**物化成列，分母用 `sum`，切片时各自加总。封闭类型里因此没有 `max`。
+
+### 1.3 关联与业务线隔离
+
+维度要么是事实表上的列，要么是合同里声明的**唯一一条多对一关联**指向的维度表列。没有第二跳。编译器不做 join 规划，只按声明展开。两条业务线的成员互不可见，跨线组合在 V02 阶段即失败。
+
+### 1.4 首版指标登记表
+
+21 个指标，这是 T05 合同的内容清单，也是 T01 事实表列的推导依据和 T24 评测集的期望口径来源。状态：待口径负责人逐个确认（Q16）。
+
+**主线 A 汽车金融（14 个）**
+
+| 编号 | 指标 | 类型 | 分量（含声明过滤） | 时间语义 | 事实表 | 支持对比 |
+|---|---|---|---|---|---|---|
+| A01 | 申请件数 | `count` | 申请记录数 | `period`（`apply_date`） | application | yoy, mom, pop |
+| A02 | 授信通过率 | `ratio` | 分子 `count(decision='approve')` ÷ 分母 `count(*)` | `period`（`apply_date`） | application | yoy, mom, pop |
+| A03 | 件均放款额 | `ratio` | `sum(disburse_amount)` ÷ `count(*)` | `period`（`disburse_date`） | disbursement | yoy, mom, pop |
+| A04 | 放款金额 | `sum` | `disburse_amount` | `period`（`disburse_date`） | disbursement | yoy, mom, pop |
+| A05 | 放款笔数 | `count` | 放款记录数 | `period`（`disburse_date`） | disbursement | yoy, mom, pop |
+| A06 | 在贷余额 | `sum` | `outstanding_balance` | `point_in_time`（`stat_month`） | loan_snapshot | yoy, mom |
+| A07 | 在贷户数 | `count_distinct` | `customer_id`，过滤 `outstanding_balance > 0` | `point_in_time`（`stat_month`） | loan_snapshot | yoy, mom |
+| A08 | FPD30 首逾率 | `ratio` | `sum(disburse_amount where fpd30_flag=1)` ÷ `sum(disburse_amount where fpd30_observable=1)` | `period`（`disburse_date`） | disbursement | yoy, mom, pop |
+| A09 | M1+ 逾期率 | `ratio` | `sum(outstanding_balance where overdue_stage_level>=1)` ÷ `sum(outstanding_balance)` | `point_in_time`（`stat_month`） | loan_snapshot | yoy, mom |
+| A10 | M3+ 逾期率 | `ratio` | `sum(outstanding_balance where overdue_stage_level>=3)` ÷ `sum(outstanding_balance)` | `point_in_time`（`stat_month`） | loan_snapshot | yoy, mom |
+| A11 | M0→M1 迁徙率 | `ratio` | `sum(outstanding_balance where overdue_stage_level=1 and prev_stage_level=0)` ÷ `sum(prev_balance where prev_stage_level=0)` | `point_in_time`（`stat_month`） | loan_snapshot | yoy, mom |
+| A12 | vintage M3+ 不良率 | `ratio` | `sum(cohort_origination_amount where ever_m3_flag=1)` ÷ `sum(cohort_origination_amount)` | `cohort`（`cohort_month` × `mob`） | loan_snapshot | 无 |
+| A13 | 回收率 | `ratio` | `sum(recovered_amount)` ÷ `sum(prev_overdue_balance)` | `point_in_time`（`stat_month`） | loan_snapshot | yoy, mom |
+| A14 | 90+ 不良率 | `ratio` | `sum(outstanding_balance where overdue_stage_level>=4)` ÷ `sum(outstanding_balance)` | `point_in_time`（`stat_month`） | loan_snapshot | yoy, mom |
+
+A10 与 A14 是**成对登记的同义歧义项**，互相写进对方的 `ambiguous_with`。两者的差别只在阈值：A10 是逾期 61 天及以上，A14 是 91 天及以上（与监管不良贷款口径对齐）。业内两种都有人叫「M3+」或「不良率」，所以首版把它们并列登记，由澄清环节问清楚，而不是替用户选一个。这是本项目要演示的核心机制，值得多占一个指标名额。
+
+A12 vintage 只按 A10 的 M3+ 口径登记一个，不配对。vintage 的看点是队列间的横向对比，阈值换一个并不产生新信息，再配一个会让 20 个的预算失去意义。
+
+A12 用的是**曾经逾期**口径（`ever_m3_flag`）而不是当期余额口径：vintage 要回答「这批放款里有多少最终坏掉」，已核销和已回收的借据都必须留在分子里。用当期 `outstanding_balance` 会让核销后的坏账从分子消失，曲线在 MOB 后段掉头向下。分子分母都用放款额而不是余额，所以曲线不受正常还款导致的余额自然下降影响。
+
+**主线 B 汽车备件（7 个）**
+
+| 编号 | 指标 | 类型 | 分量（含声明过滤） | 时间语义 | 事实表 | 支持对比 |
+|---|---|---|---|---|---|---|
+| B01 | 授信额度总量 | `sum` | `credit_limit` | `point_in_time`（`stat_month`） | dealer_snapshot | yoy, mom |
+| B02 | 额度占用率 | `ratio` | `sum(used_limit)` ÷ `sum(credit_limit)` | `point_in_time`（`stat_month`） | dealer_snapshot | yoy, mom |
+| B03 | 应收账款余额 | `sum` | `ar_balance` | `point_in_time`（`stat_month`） | ar_snapshot | yoy, mom |
+| B04 | 超期应收余额 | `sum` | `ar_balance`，过滤 `overdue_days > 0` | `point_in_time`（`stat_month`） | ar_snapshot | yoy, mom |
+| B05 | 超期 90 天以上占比 | `ratio` | `sum(ar_balance where overdue_days>=90)` ÷ `sum(ar_balance)` | `point_in_time`（`stat_month`） | ar_snapshot | yoy, mom |
+| B06 | 回款率 | `ratio` | `sum(settled_amount_in_month)` ÷ `sum(due_amount_in_month)` | `period`（`stat_month`） | ar_snapshot | yoy, mom, pop |
+| B07 | DSO 平均回款天数 | 具名函数 `dso` | `sum(ar_balance)` 期末、`sum(shipped_amount_in_month)` 期间、区间天数（来自 ResolvedTime） | `point_in_time`（`stat_month`） | ar_snapshot | yoy, mom |
+
+B07 是唯一需要具名函数的指标，因为它的计算要用到区间天数，而天数来自 `ResolvedTime` 而不是任何一列。其余 20 个都能用 `sum` / `count` / `count_distinct` / `ratio` 表达。
+
+B01 与 B02 在经销商月快照上，不在应收月快照上。额度是经销商级别的属性，而应收快照一个经销商一个月可能有多条（按发货批次），在应收表上 `sum(credit_limit)` 会按条数重复计算额度。这是 V03b「一次查询的指标必须同属一张事实表」的第一个真实用例：「授信额度总量和应收账款余额一起看」会被拒答。
+
+**主体计数度量（内部，不计入 21 个）**
+
+每张事实表一个，由 V09 自动补入查询，**不进白名单，模型选不到**：
+
+| 事实表 | 主体计数 |
+|---|---|
+| application | `count_distinct(customer_id)` |
+| disbursement | `count_distinct(customer_id)` |
+| loan_snapshot | `count_distinct(customer_id)` |
+| dealer_snapshot | `count_distinct(dealer_id)` |
+| ar_snapshot | `count_distinct(dealer_id)` |
+
+**跨线同名登记（`cross_line_homonym` 成对）**
+
+| 词 | 主线 A | 主线 B |
+|---|---|---|
+| 逾期率 / 不良率 | A09 / A10 / A14 | B05 |
+| 余额 | A06 在贷余额 | B03 应收账款余额 |
+| 户数 / 客户数 | A07 在贷户数（自然人） | 经销商数（主体计数，维度视角） |
+| 账龄 | `mob` 放款后月数 | `aging_bucket` 超期天数桶 |
+
+### 1.5 事实表必需列（T01 的推导结果）
+
+上表倒推出的列。**五张事实表**：line A 的申请、放款、借据月快照，line B 的经销商月快照、应收月快照。还款流水的信息（回收、核销）物化进借据月快照，发货与回款的月度汇总物化进应收月快照，流水表首版不建。
+
+| 事实表 | 粒度 | 必需列 |
+|---|---|---|
+| `af_fct_application` | 申请 | `application_id`、`customer_id`、`apply_date`、`decision`、`reject_reason`、`approved_amount`，维度列：`channel_sp`、`product_type`、`score_band`、`org_region` |
+| `af_fct_disbursement` | 借据 | `loan_id`、`customer_id`、`disburse_date`、`disburse_amount`、`term_months`、**`fpd30_flag`**、**`fpd30_observable`**，维度列：`channel_sp`、`product_type`、`brand_series`、`score_band`、`down_payment_band`、`org_region` |
+| `af_fct_loan_snapshot` | 借据 × 账期月 | `loan_id`、`customer_id`、`stat_month`、**`cohort_month`**、**`mob`**、**`cohort_origination_amount`**、**`ever_m3_flag`**、`outstanding_balance`、`overdue_stage_level`、**`prev_stage_level`**、**`prev_balance`**、**`prev_overdue_balance`**、`recovered_amount`、`written_off_amount`，维度列同 disbursement |
+| `pc_fct_dealer_snapshot` | 经销商 × 账期月 | `dealer_id`、`stat_month`、`credit_limit`、`used_limit` |
+| `pc_fct_ar_snapshot` | 应收 × 账期月 | `ar_id`、`dealer_id`、`stat_month`、`ship_month`、`ar_balance`、`overdue_days`、`aging_bucket`、**`due_amount_in_month`**、**`settled_amount_in_month`**、**`shipped_amount_in_month`**，维度列：`part_category`、`term_type` |
+
+维度表三张，都只经唯一一跳到达（见 1.3）：`af_dim_customer`（`customer_id` → `city`、`province`、`customer_type`、`age_band`）、`pc_dim_dealer`（`dealer_id` → `dealer_name`、`dealer_grade`、`org_region`、`province`）、`pc_dim_part_category`（`part_category` → `category_name`）。line A 的渠道、产品、车系、评分段、首付段、组织都直接做事实表列，因为它们是**放款时点固定下来的属性**，跟着客户当前状态走反而是错的。
+
+粗体是**为了让指标落进封闭类型而物化的列**。它们的存在是 1.2 那条「能物化的先物化进表」的直接结果：
+
+- `prev_stage_level` / `prev_balance` / `prev_overdue_balance` 让迁徙率和回收率从需要跨月窗口函数的计算，退化成同一行上两个带过滤的 `sum` 相除。
+- `fpd30_flag` / `fpd30_observable` 让首逾率不需要关联还款计划表。
+- `cohort_origination_amount` 与 `ever_m3_flag` 让 vintage 的分子分母都是同一列的 `sum`，按任何维度切片都成立。
+- `mob` / `aging_bucket` 让账龄查询没有日期差逻辑。
+
+T02 生成数据时，这些列必须与主列自洽：`prev_*` 等于该借据上一个 `stat_month` 的对应值，首个 MOB 行为空；`cohort_origination_amount` 是该借据自身的放款额，在该借据的所有 MOB 行上恒定；`ever_m3_flag` 沿 MOB 单调不减；**已结清与已核销的借据必须继续产出快照行到观察窗口末尾**（余额为 0），否则 vintage 的分母会随 MOB 缩小。
+
+### 1.6 公司日历与账期规则
+
+时间解析器（`resolve()`）与编译器共用这一份配置，是 Q15 的确认结果。
+
+| 项 | 取值 |
+|---|---|
+| 时区 | `Asia/Shanghai` |
+| 财年 | 自然年，1 月 1 日起；季度按自然季 |
+| 周 | 周一为一周首日 |
+| 车贷宽限期 | 3 天。应还日后 3 天内还款不计逾期，逾期天数从第 4 天起算 |
+| 车贷逾期阶段 | M1 = 逾期 1–30 天，M2 = 31–60 天，M3 = 61–90 天，M4+ = 91 天以上；核销为逾期满 180 天 |
+| 两档不良阈值 | `M3+` = `overdue_stage_level >= 3`（61 天及以上），`90+ 不良` = `overdue_stage_level >= 4`（91 天及以上）。两档都登记为独立指标（A10 / A14），互为 `ambiguous_with` |
+| 备件账期 | 30 / 60 / 90 三档，账期起算点为**发货日**，无宽限期 |
+| 备件超期账龄桶 | 1–30、31–60、61–90、90 天以上 |
+
+两档阈值并列登记而不是二选一：业内「M3+」既有人指 61 天以上、也有人指 90 天以上，替用户选一个等于把分歧藏进系统。并列之后，用户问「不良率多少」会触发澄清，拿到的数字带着明确的阈值标注。两条 `description` 都要由负责人签字。
+
+## 二、数据对象
+
+### 2.1 查询意图 QueryIntent
+
+模型唯一允许产出的查询表达。所有名字字段在运行时被收窄为 enum。
+
+| 字段 | 类型 | 约束 |
+|---|---|---|
+| `line` | `auto_finance` / `parts_credit` | 必填。本轮所有成员必须同属这条线 |
+| `metrics` | string[] | 1 到 3 个，enum 为本轮候选度量 |
+| `dimensions` | string[] | 0 到 2 个，enum 为本轮候选维度 |
+| `time` | TimeSpec \| null | 为空时由代码填入指标的 `default_time` |
+| `filters` | Filter[] | 0 到 5 条 |
+| `compare` | `yoy` / `mom` / `pop` / null | 必须在该指标的 `compare` 中已登记 |
+| `order` | Order \| null | 成员必须出现在 metrics 或 dimensions 中 |
+| `limit` | int | 1 到 100，默认 100 |
+
+```python
+# src/askdata/intent/models.py
+BusinessLine = Literal["auto_finance", "parts_credit"]
+
+
+class RelativeRange(BaseModel):
+    kind: Literal["relative"] = "relative"
+    token: Literal[
+        "today",
+        "yesterday",
+        "this_week",
+        "last_week",
+        "this_month",
+        "last_month",
+        "this_quarter",
+        "last_quarter",
+        "this_year",
+        "last_year",
+        "year_to_date",
+        "last_n_days",
+        "last_n_months",
+    ]
+    n: int | None = Field(default=None, ge=1, le=36)
+
+
+class AbsoluteRange(BaseModel):
+    kind: Literal["absolute"] = "absolute"
+    start: date
+    end: date
+
+
+class TimeSpec(BaseModel):
+    range: RelativeRange | AbsoluteRange
+    granularity: Literal["day", "week", "month", "quarter", "year"] | None = None
+
+
+class Filter(BaseModel):
+    member: str
+    op: Literal["equals", "notEquals", "gt", "gte", "lt", "lte", "inDateRange"]
+    values: list[str] = Field(min_length=1, max_length=20)
+
+
+class Order(BaseModel):
+    member: str
+    direction: Literal["asc", "desc"]
+
+
+class QueryIntent(BaseModel):
+    line: BusinessLine
+    metrics: list[str] = Field(min_length=1, max_length=3)
+    dimensions: list[str] = Field(default_factory=list, max_length=2)
+    time: TimeSpec | None = None
+    filters: list[Filter] = Field(default_factory=list, max_length=5)
+    compare: Literal["yoy", "mom", "pop"] | None = None
+    order: Order | None = None
+    limit: int = Field(default=100, ge=1, le=100)
+```
+
+**账龄（vintage）不在意图里单设字段。** 队列月份与账龄都是合同里登记的普通维度，vintage 查询就是 `dimensions: [loan_cohort_month, mob]`。意图结构不为它增加分支，校验规则 V04 负责保证它被正确使用。
+
+### 2.2 决定 Decision
+
+模型的唯一输出契约。规则解析器产出同一结构，下游不区分来源。
+
+```python
+class Clarification(BaseModel):
+    target: Literal["business_line", "metric", "dimension", "value", "time"]
+    question: str
+    options: list[str] = Field(min_length=2, max_length=4)  # 选项文本来自合同成员标题
+    option_members: list[str] = Field(min_length=2, max_length=4)  # 与 options 一一对应的成员名
+
+
+class Decision(BaseModel):
+    kind: Literal["answer", "clarify", "refuse"]
+    intent: QueryIntent | None = None
+    clarification: Clarification | None = None
+    refuse_reason: (
+        Literal[
+            "metric_not_registered",  # 指标未登记
+            "cross_line_merge",  # 要求跨业务线合并，分母不可加
+            "needs_attribution",  # 归因、根因
+            "needs_forecast",  # 预测
+            "model_performance_eval",  # 评分卡/策略效果评估
+            "detail_export",  # 客户级/借据级/经销商级明细或名单
+            "out_of_scope",  # 其他超出范围
+        ]
+        | None
+    ) = None
+```
+
+澄清选项必须来自合同成员，不让用户自由描述口径。`option_members` 让用户的选择能被代码直接写回意图，无需二次解析。
+
+### 2.3 追问补丁 IntentPatch
+
+多轮追问时模型输出的是对上一轮意图的补丁，而不是重新生成整句。
+
+| 字段 | 说明 |
+|---|---|
+| `base_turn_id` | 基于哪一轮的已解析意图 |
+| `ops` | 操作列表：`replace` / `add` / `remove`，path 指向意图字段 |
+
+补丁试图修改 `line` 时，视为全新问题，丢弃补丁走完整链路。补丁应用后的意图走同一套校验与预检，不走捷径。
+
+### 2.4 召回候选 CandidateSet
+
+```json
+{
+  "lines": [{"line": "auto_finance", "score": 0.9}, {"line": "parts_credit", "score": 0.85}],
+  "metrics": [{"name": "auto_finance.fpd30_rate", "line": "auto_finance", "score": 1.0, "via": "alias:首逾率"}],
+  "dimensions": [{"name": "auto_finance.sp_channel", "line": "auto_finance", "score": 1.0, "via": "value:A渠道"}],
+  "values": [{"dimension": "auto_finance.sp_channel", "value": "SP001", "surface": "A渠道"}],
+  "examples": ["ex-0012", "ex-0087"],
+  "ambiguities": [
+    {"kind": "cross_line", "term": "逾期率", "candidates": ["auto_finance.overdue_rate", "parts_credit.overdue_ar_rate"]}
+  ]
+}
+```
+
+候选度量为空时直接拒答 `metric_not_registered`，不把问题交给模型猜。候选跨越两条业务线且用户没有明示业务线时，`ambiguities` 中产生 `cross_line` 项，**此项优先级最高，必须澄清**。
+
+### 2.5 解析后的时间 ResolvedTime
+
+时间解析器是纯函数：`resolve(spec, semantics, as_of, tz, calendar) -> ResolvedTime`。
+
+| 字段 | 说明 |
+|---|---|
+| `start` / `end` | 绝对日期，闭区间 |
+| `granularity` | 分组粒度，可为空 |
+| `semantics` | 来自指标的 `time_semantics`，透传给编译与回答 |
+| `source` | `user_explicit` / `contract_default`，回答中据此决定是否提示「按默认口径」 |
+
+一律转成绝对区间。**时间算术只存在于时间解析器这一个地方**，编译器与 SQL 都只接受已经算好的绝对日期，不存在第二套相对时间语义。`yoy` / `mom` / `pop` 也走这里：由解析器把区间整体平移，再编译执行同一条查询。
+
+### 2.6 执行结果 QueryResult
+
+| 字段 | 说明 |
+|---|---|
+| `rows` | 结果行，数值统一按 `Decimal` 解析 |
+| `total` | 命中总行数，用于判断截断 |
+| `truncated` | 是否被 limit 截断 |
+| `suppressed_rows` | 因最小聚合粒度被抑制的行数 |
+| `data_as_of` | 数据截至时间。取本次查询的事实表**在行级权限过滤后**的最大业务时间 |
+| `fingerprint` | 结果集规范化排序后的哈希，用于回放比对 |
+
+## 三、校验规则
+
+意图生成后、编译前执行，全部由代码完成。任一条不通过则不执行查询。
+
+| 编号 | 规则 | 不通过时 |
+|---|---|---|
+| V01 | 每个名字在本轮白名单内 | 交回模型重生成一次，仍失败则拒答 |
+| V02 | 所有成员同属 `intent.line` | 同上 |
+| V03 | 维度在指标所属的事实表上，或经合同声明的唯一一跳多对一关联可达（见 1.3） | 同上 |
+| V03b | 本次查询的全部指标属于同一张事实表 | 拒答，说明这几个指标不能放在一次查询里看，并给出各自所属的主题 |
+| V04 | 时间语义匹配（见下） | 按子规则分别处理 |
+| V05 | `compare` 在该指标的 `meta.compare` 中已登记 | 拒答，说明该指标不支持此对比 |
+| V06 | 时间跨度不超过 `max_range_days` | 拒答，说明上限 |
+| V07 | 过滤值是映射得到的规范值，不是用户原文 | 代码替换为规范值；映射不到则澄清 |
+| V08 | `order.member` 出现在 metrics 或 dimensions 中 | 代码剔除该排序 |
+| V09 | 查询包含该指标的 `subject_count_measure`（类型为 `count_distinct`） | 由编译器自动补进查询，不依赖模型 |
+
+**V04 时间语义匹配**是风控域特有的，分三条：
+
+| 指标的 `time_semantics` | 必须满足 | 否则 |
+|---|---|---|
+| `point_in_time` 时点快照 | 时间范围落在单个粒度点内，**或**指定了 granularity 做分组 | 拒绝执行。「今年的在贷余额」若直接求和会把 12 个月末余额相加，是错数。此时澄清：要的是哪个月末，还是按月看趋势 |
+| `period` 时期累计 | 任意连续区间均合法 | —— |
+| `cohort` 账龄 | `dimensions` 或 `filters` 中同时出现 `cohort_dimension` 指定的队列维度与账龄维度 | 补全队列维度；账龄缺失时澄清要看哪个账龄 |
+
+## 四、接口
+
+### 4.1 对外接口
+
+| 接口 | 输入 → 输出 | 必须检查 |
+|---|---|---|
+| `POST /v1/ask` | `{conversation_id?, question}` → SSE 事件流 | 用户身份有效；问题脱敏后入留痕 |
+| `POST /v1/ask/{turn_id}/clarify` | `{option_member}` → SSE 事件流（从中断点恢复） | 该轮处于 `clarifying` 态；选项属于本轮给出的 `option_members`；澄清未超时 |
+| `POST /v1/feedback` | `{turn_id, rating, comment?}` → `{ok}` | 该轮属于当前用户；rating 枚举合法 |
+| `GET /v1/turns/{turn_id}` | → 完整留痕 | 调用者有运营权限 |
+| `GET /v1/catalog` | → 当前用户可问的业务线、指标与维度清单 | 按用户安全上下文裁剪 |
+
+SSE 事件：`mapped`（候选已产出）、`clarify`（需澄清）、`compiled`（查询已通过预检，附展开 SQL）、`answered`（最终回答）、`refused`、`error`。前端据此显示阶段进度。
+
+错误表示统一为 `{code, message, detail?}`，`code` 取自固定枚举，不把异常堆栈外发。
+
+### 4.2 编译与执行
+
+编译是 Agent 进程内的纯函数，**不连数据库**：
+
+```python
+# src/askdata/compile/__init__.py
+def compile(
+    intent: QueryIntent,
+    contract: PublishedContract,
+    security_context: SecurityContext,
+) -> CompiledQuery | CompileError: ...
+```
+
+**这次函数调用就是预检**，不存在 dry-run、取 SQL、执行三跳。编译成功即说明名字、归属、可达性、可见性、时间语义全部成立，剩下的只有数据库执行可能失败。
+
+`CompiledQuery` 的内容：
+
+| 字段 | 说明 |
+|---|---|
+| `fact_table` | 本次查询的唯一事实表 |
+| `joins` | 按合同声明展开的多对一关联，至多一跳 |
+| `select` | 分组维度列与聚合分量（`ratio` 展开为分子、分母两个分量；自动补入的 `subject_count_measure`） |
+| `where` | 三段：时间解析器给出的绝对区间、用户过滤、安全上下文的行级条件 |
+| `group_by` / `order_by` / `limit` | 由意图映射而来 |
+| `sql` | sqlglot 渲染出的 PostgreSQL 语句 |
+| `post_compute` | 在 Python 中完成的计算：`ratio` 相除、`yoy`/`mom`/`pop` 的增长率、具名函数 |
+
+编译规则：
+
+1. **ratio 展开为分量。** 同一次查询的分子与分母必须在同一张事实表上，否则编译失败。
+2. **关联至多一跳。** 维度是事实表列，或合同声明的唯一一条多对一关联所指向的列（见 1.3）。
+3. **WHERE 由三段组成**，缺一不可：绝对时间区间、用户过滤、安全上下文的行级条件。**行级条件由编译器写入，意图无法去掉它**。
+4. **成员不在该用户可见集中时编译失败，返回无权限。** 这与过滤后零行是两种结果，不得混同。
+5. **越界检查。** sqlglot 渲染出 SQL 后，再解析该 SQL 取引用表集合，必须恰好等于「这张事实表 + 声明过的维度表」。越界则不执行。
+6. **执行**使用数仓只读账号，连接上设 `statement_timeout = 30s`。
+7. **权限策略只在 Agent 内实现一次。** 可见成员由合同加策略直接算出，编译器是唯一执行点，不存在第二份策略实现需要对齐。
+8. **截断判断。** 数据查询带 `LIMIT`；返回行数等于 `limit` 时，再发一条同条件、不带 `LIMIT` 的分组计数得到 `total`。不把比率写进 SQL 来换 total。
+9. **时间偏移不进 SQL。** `yoy` / `mom` / `pop` 由时间解析器平移绝对区间后编译执行同一条查询，增长率在 Python 中用 `Decimal` 计算。
+
+错误分类与处理：
+
+| 错误 | 处理 |
+|---|---|
+| 名字或组合错误（V01-V03、V05-V08） | 把结构化错误摘要交回模型重生成一次；第二次仍失败则拒答 |
+| 时间语义不匹配（V04） | 返回澄清请求，不重试 |
+| 权限错误（规则 4） | **不重试**，直接告知无权限 |
+| 越界（规则 5） | 不执行，按 error 终止并告警 |
+| 执行超时或数据库不可用 | **不重试**，直接 error |
+
+## 五、模型的输入与输出契约
+
+模型没有自由的工具调用空间，整条链路上只有一次（追问补丁场景下也只有一次）模型调用。
+
+| 方向 | 内容 |
+|---|---|
+| 输入 | 角色与硬约束；当前日期、时区、公司财年日历；**候选成员卡片**（业务线、名字、标题、口径描述、时间语义、默认时间、对比能力、易混指标）；歧义标记；召回的已验证示例最多 5 条；多轮时附上一轮意图；用户问题 |
+| 输出 | 严格 JSON Schema 约束的 `Decision`。名字字段的 enum 在本轮动态生成，只含候选且该用户可见的成员 |
+| 不发送 | 查询结果行、客户与经销商的任何个体数据、权限策略细节 |
+
+调用参数：温度 0，严格结构化输出。白名单枚举超过 40 项时按分数截断，并在留痕中记录截断事实。
+
+## 六、依据与口径溯源
+
+对应一般 AI 应用中的「引用」约定。这里被引用的不是原文片段，而是**口径定义与执行痕迹**。
+
+| 规则 | 说明 |
+|---|---|
+| 数字可追溯 | 回答中展示的每个数字都必须能映射到 `QueryResult.rows` 的某个单元格，或由代码从结果单元格计算得出（增长率、占比、迁徙率）。模型不产出数字 |
+| 口径快照 | 回答附带的口径描述与负责人取自**本轮使用的合同版本**。回放历史轮次时看当时的版本快照，不看最新合同 |
+| SQL 留痕 | 展开 SQL 原样存入留痕并可在前端折叠展示 |
+| 合法不等于正确 | 展开 SQL 通过越界检查，只说明它没有查不该查的表，不说明口径选对了。口径是否选对由评测判定，两者分开记录 |
+
+## 七、运行状态与副作用
+
+### 7.1 轮次状态流转
+
+```
+created → mapping → deciding ──┬─→ compiling → executing → rendering → answered
+                               ├─→ clarifying ──(用户回复)──→ deciding
+                               └─→ refused
+任一节点异常 → error
+```
+
+| 终态 | 含义 |
+|---|---|
+| `answered` | 查询执行成功并返回了回答。**不代表数字正确**，正确性由评测与用户反馈判定 |
+| `clarified` | 本轮以澄清问题结束，等待用户回复；超过澄清有效期未回复则转 `error` 并记录原因 |
+| `refused` | 明确拒答，带 `refuse_reason` |
+| `error` | 系统性失败（超时、依赖不可用、模型输出不合约） |
+
+「流程走完」和「数字正确」分开记录：`status` 记录流程终态，`feedback.rating` 与评测结果记录质量。
+
+### 7.2 副作用与门禁
+
+| 副作用 | 门禁 |
+|---|---|
+| 留痕写入 | 每轮必写，**包括 refused 和 error**。写入前脱敏。留痕是唯一的真实执行证据来源 |
+| 候选示例入库 | 仅当用户 rating 为 `correct` 且该轮 status 为 `answered`。入库状态为 `pending`，不自动生效 |
+| 合同发布 | 指标负责人审批 **且** CI 全量评测无回归，两者都满足。发布后重建词典与向量索引；索引重建失败则回滚到上一版本 |
+| 澄清恢复 | 用户选择写回意图后成为硬约束，不重新召回。同一轮对话最多澄清 2 次 |
+| 取消与晚到 | 用户取消或端到端超时后，晚到的查询结果不展示；但已经发生的数仓查询照实记入留痕 |
+| 重试幂等 | 预检失败的重生成复用同一个 `turn_id`，留痕中记为同一轮的第二次尝试，不产生新轮次 |
+
+### 7.3 留痕结构
+
+```sql
+-- 会话只保存上一轮已解析意图，供多轮追问生成补丁；澄清中断点由 LangGraph checkpointer 保存
+create table qa_conversation (
+    conversation_id text primary key,
+    user_id         text not null,
+    created_at      timestamptz not null default now(),
+    updated_at      timestamptz not null default now(),
+    business_line   text,
+    last_intent     jsonb,
+    last_turn_id    text          -- 不设外键：与 qa_trace 互相引用会形成环
+);
+
+create table qa_trace (
+    turn_id            text primary key,
+    conversation_id    text not null references qa_conversation(conversation_id),
+    user_id            text not null,
+    asked_at           timestamptz not null,
+    question           text not null,              -- 已脱敏
+    business_line      text,
+    contract_version   text not null,
+    prompt_version     text not null,
+    model              text,
+    parser             text not null check (parser in ('rule', 'llm')),
+    candidates         jsonb not null,
+    decision           jsonb not null,
+    resolved_time      jsonb,
+    compiled_query     jsonb,                      -- 结构化编译计划
+    expanded_sql       text,                       -- sqlglot 渲染出的实际执行语句
+    row_count          integer,
+    truncated          boolean,
+    suppressed_rows    integer,
+    result_fingerprint text,
+    status             text not null check (status in ('answered','clarified','refused','error')),
+    refuse_reason      text,
+    error_code         text,
+    latency_ms         jsonb not null,             -- 按节点记录
+    llm_tokens         jsonb
+);
+
+create table qa_feedback (
+    turn_id     text primary key references qa_trace(turn_id),
+    user_id     text not null,
+    rating      text not null check (rating in ('correct', 'wrong', 'unclear')),
+    comment     text,
+    created_at  timestamptz not null default now()
+);
+
+create table example_candidate (
+    id          bigserial primary key,
+    turn_id     text references qa_trace(turn_id),
+    question    text not null,
+    intent      jsonb not null,
+    state       text not null check (state in ('pending', 'accepted', 'rejected')),
+    reviewer    text,
+    reviewed_at timestamptz,
+    -- 审核过的必须留下审核人与时间，未审核的不得带
+    check ((state = 'pending' and reviewer is null and reviewed_at is null)
+        or (state <> 'pending' and reviewer is not null and reviewed_at is not null))
+);
+```
+
+`latency_ms` 按节点记录：映射、规则、模型、校验、时间解析、预检、执行、渲染。没有这一层拆分，第 8 步定位「慢在哪」只能靠猜。
+
+## 八、脱敏规则
+
+入库前对问题文本与留痕中的自由文本执行，规则表可配置：
+
+| 类型 | 处理 |
+|---|---|
+| 手机号、身份证号、银行卡号 | 保留前 3 后 4，中间掩码 |
+| 车牌号、车架号 VIN | 整体掩码 |
+| 客户姓名、经销商名称 | 替换为类型标记，原值不入库 |
+
+脱敏在**发往模型之前**和**写入留痕之前**各执行一次，用同一份规则，避免两处不一致。

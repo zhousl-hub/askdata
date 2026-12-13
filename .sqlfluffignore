@@ -1,0 +1,2 @@
+# psql 变量语法（:'name'）不是标准 SQL，解析器读不了，整个文件排除
+db/bootstrap/01_roles_and_databases.sql
