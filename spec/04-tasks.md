@@ -58,35 +58,35 @@
 
 | 任务 | 依据与可改范围 | 具体产物 | 完成证据 | 状态 |
 |---|---|---|---|---|
-| T14 动态 Schema 与模型调用 | 03 第五章。可改：`src/askdata/parsing/`（schema、prompt、llm）、`src/askdata/app/settings.py` | 按本轮候选生成 enum 收窄的 JSON Schema；温度 0 严格结构化输出 | 真实模型调用的请求与响应原文（脱敏后）；构造一个诱导幻觉的问题，确认输出名字仍在枚举内 | 待验收 |
-| T15 LangGraph 编排 | 02 运行边界。可改：`src/askdata/graph/`、`jobs/setup_checkpointer.py`、`Makefile` | 全链路节点、分支、中断恢复、Postgres checkpointer、运行上限 | 一次完整链路的节点耗时留痕；人为让预检失败，确认只重试一次后拒答 | 待验收 |
-| T16 澄清与拒答策略 | 01 S5/S7/S8、03 第 2.2 节。可改：`src/askdata/parsing/clarify.py`、`src/askdata/intent/validate.py`（V04 的违规码与队列轴补入） | 澄清优先级（跨线最高）、选项来自合同、2 次上限；7 类拒答原因 | 跨线同名问题的实际澄清输出；7 类拒答各一个样例的实际响应 | 待验收 |
-| T17 多轮追问 | 03 第 2.3 节。可改：`src/askdata/graph/`、`src/askdata/intent/`（patch、models）、`src/askdata/parsing/followup.py` | 意图补丁生成与应用；切换业务线时降级为全新问题 | 四类追问（换维值、加维度、换指标、换时间）的两轮留痕；一次跨线追问被识别为新问题的留痕 | 待验收 |
+| T14 动态 Schema 与模型调用 | 03 第五章。可改：`src/askdata/parsing/`（schema、prompt、llm）、`src/askdata/app/settings.py` | 按本轮候选生成 enum 收窄的 JSON Schema；温度 0 严格结构化输出 | 真实模型调用的请求与响应原文（脱敏后）；构造一个诱导幻觉的问题，确认输出名字仍在枚举内 | 完成 |
+| T15 LangGraph 编排 | 02 运行边界。可改：`src/askdata/graph/`、`jobs/setup_checkpointer.py`、`Makefile` | 全链路节点、分支、中断恢复、Postgres checkpointer、运行上限 | 一次完整链路的节点耗时留痕；人为让预检失败，确认只重试一次后拒答 | 完成 |
+| T16 澄清与拒答策略 | 01 S5/S7/S8、03 第 2.2 节。可改：`src/askdata/parsing/clarify.py`、`src/askdata/intent/validate.py`（V04 的违规码与队列轴补入） | 澄清优先级（跨线最高）、选项来自合同、2 次上限；7 类拒答原因 | 跨线同名问题的实际澄清输出；7 类拒答各一个样例的实际响应 | 完成 |
+| T17 多轮追问 | 03 第 2.3 节。可改：`src/askdata/graph/`、`src/askdata/intent/`（patch、models）、`src/askdata/parsing/followup.py` | 意图补丁生成与应用；切换业务线时降级为全新问题 | 四类追问（换维值、加维度、换指标、换时间）的两轮留痕；一次跨线追问被识别为新问题的留痕 | 完成 |
 
 ### 第 5 轮 权限与隐私
 
 | 任务 | 依据与可改范围 | 具体产物 | 完成证据 | 状态 |
 |---|---|---|---|---|
-| T18 安全上下文与可见成员 | 01 授权规则、03 第 4.2 节。可改：`src/askdata/security/`、`src/askdata/contract/`（policy 与检查 C10）、`semantic-contract/model/policy.yaml`、`identity/` | 进程内安全上下文对象；由合同加策略算出可见成员；`compile()` 校验可见性并写入行级条件；身份目录接口 | 两个身份的可见成员集、同一意图下的展开 SQL 与结果三组对比；越权成员的编译失败输出 | 待验收 |
-| T19 最小聚合粒度抑制 | 01 授权规则、03 V09、`modules/M5-安全与隐私.md`。可改：`src/askdata/answer/checks.py` | 编译器自动补 `count_distinct` 主体计数；低于 5 的行抑制并说明；被抑制行数为 1 时连总计一并隐藏 | 构造两个查询：一个抑制多行、一个只抑制一行，分别输出抑制前后的行数、总计处理与说明文案 | 待验收 |
-| T20 脱敏 | 03 第八章。可改：`src/askdata/store/masking.py`、`src/askdata/graph/runner.py` | 问题入口脱敏一次，模型载荷、留痕、checkpoint 共用同一结果 | 含手机号、身份证、车牌的问题各一条，输出发给模型的实际载荷与入库的实际记录 | 待验收 |
+| T18 安全上下文与可见成员 | 01 授权规则、03 第 4.2 节。可改：`src/askdata/security/`、`src/askdata/contract/`（policy 与检查 C10）、`semantic-contract/model/policy.yaml`、`identity/` | 进程内安全上下文对象；由合同加策略算出可见成员；`compile()` 校验可见性并写入行级条件；身份目录接口 | 两个身份的可见成员集、同一意图下的展开 SQL 与结果三组对比；越权成员的编译失败输出 | 完成 |
+| T19 最小聚合粒度抑制 | 01 授权规则、03 V09、`modules/M5-安全与隐私.md`。可改：`src/askdata/answer/checks.py` | 编译器自动补 `count_distinct` 主体计数；低于 5 的行抑制并说明；被抑制行数为 1 时连总计一并隐藏 | 构造两个查询：一个抑制多行、一个只抑制一行，分别输出抑制前后的行数、总计处理与说明文案 | 完成 |
+| T20 脱敏 | 03 第八章。可改：`src/askdata/store/masking.py`、`src/askdata/graph/runner.py` | 问题入口脱敏一次，模型载荷、留痕、checkpoint 共用同一结果 | 含手机号、身份证、车牌的问题各一条，输出发给模型的实际载荷与入库的实际记录 | 完成 |
 
 ### 第 6 轮 回答呈现与前端
 
 | 任务 | 依据与可改范围 | 具体产物 | 完成证据 | 状态 |
 |---|---|---|---|---|
-| T21 选图与结论模板 | 01 R04、03 第六章。可改：`src/askdata/answer/`、合同的 `unit` 字段 | 选图规则；结论句模板；派生比率由代码计算；每个数字带来源 | 五类结果形状各输出一次回答，核对每个数字都能在结果表中找到来源 | 待验收 |
-| T22 依据组装 | 03 第六章。可改：`src/askdata/answer/`、`migrations/`（留痕新增 `evidence` 列） | 业务线、口径与负责人、合同版本、时间语义与范围、生效过滤、展开 SQL、数据截至时间 | 一次回答的完整依据载荷；改一次合同版本后回放历史轮次，确认看到的是旧版本口径 | 待验收 |
-| T23 前端对话界面 | 02 选型、03 第四章。可改：`web/`、`src/askdata/api/`（前端依赖的对外接口，原计划里没有单独任务）、`src/askdata/app/main.py` | React + TS；SSE 阶段事件、澄清选项、依据折叠、反馈按钮；提问、澄清、反馈、回放、清单接口 | Playwright 用户路径脚本及其运行输出（见 `05-acceptance.md`） | 待验收 |
+| T21 选图与结论模板 | 01 R04、03 第六章。可改：`src/askdata/answer/`、合同的 `unit` 字段 | 选图规则；结论句模板；派生比率由代码计算；每个数字带来源 | 五类结果形状各输出一次回答，核对每个数字都能在结果表中找到来源 | 完成 |
+| T22 依据组装 | 03 第六章。可改：`src/askdata/answer/`、`migrations/`（留痕新增 `evidence` 列） | 业务线、口径与负责人、合同版本、时间语义与范围、生效过滤、展开 SQL、数据截至时间 | 一次回答的完整依据载荷；改一次合同版本后回放历史轮次，确认看到的是旧版本口径 | 完成 |
+| T23 前端对话界面 | 02 选型、03 第四章。可改：`web/`、`src/askdata/api/`（前端依赖的对外接口，原计划里没有单独任务）、`src/askdata/app/main.py` | React + TS；SSE 阶段事件、澄清选项、依据折叠、反馈按钮；提问、澄清、反馈、回放、清单接口 | Playwright 用户路径脚本及其运行输出（见 `05-acceptance.md`） | 完成 |
 
 ### 第 7 轮 评测与运营闭环
 
 | 任务 | 依据与可改范围 | 具体产物 | 完成证据 | 状态 |
 |---|---|---|---|---|
-| T24 评测集 | 第 9 步。可改：`semantic-contract/eval/cases/` | 分层题库（单指标、过滤分组、时间语义、vintage、备件稽核、跨线澄清、应拒答、多轮、权限），每层至少 15 题，固定 `as_of` | 题目总数与分层统计；与已验证示例不重叠的 CI 检查输出 | 待实施 |
-| T25 评测执行与判分 | 第 9 步。可改：`eval/` | 期望意图与系统意图分别编译执行后比结果集，不比 SQL 文本 | 一次全量评测的报告，含错数率、应答准确率、澄清召回与精确率、拒答正确率、规则命中率、P50/P95 | 待实施 |
-| T26 回归门禁 | 01 S12。可改：CI 配置 | 合同、提示词、规则、模型任一变更跑全量；以前通过现在失败的题单独列出并阻止合并 | 故意改坏一个口径，确认 CI 实际拦截并列出回归题 | 待实施 |
-| T27 运营台 | 01 S11/S12。可改：`web/ops/`、`src/askdata/api/` | 候选示例审核、错题归类、回放单轮留痕 | 走通一条完整闭环：标记错误 → 归类 → 提交合同修复 PR → CI 通过 → 发布 → 索引重建 → 该题转为通过 | 待实施 |
+| T24 评测集 | 第 9 步。可改：`semantic-contract/eval/cases/`、`src/askdata/evaluation/cases.py`、`overlap.py`（加载与重叠检查，原计划未列） | 分层题库（单指标、过滤分组、时间语义、vintage、备件稽核、跨线澄清、应拒答、多轮、权限），每层至少 15 题，固定 `as_of` | 题目总数与分层统计；与已验证示例不重叠的 CI 检查输出 | 完成 |
+| T25 评测执行与判分 | 第 9 步。可改：`src/askdata/evaluation/`（原计划写作 `eval/`，沿用包布局放在 `src/` 下）、`src/askdata/api/engine.py`（装配可指定合同目录） | 期望意图与系统意图分别编译执行后比结果集，不比 SQL 文本 | 一次全量评测的报告，含错数率、应答准确率、澄清召回与精确率、拒答正确率、规则命中率、P50/P95 | 完成 |
+| T26 回归门禁 | 01 S12。可改：CI 配置（`.github/workflows/`）、`Makefile`、`semantic-contract/eval/golden.json`、`baseline.json` | 合同、提示词、规则、模型任一变更跑全量；以前通过现在失败的题单独列出并阻止合并 | 故意改坏一个口径，确认 CI 实际拦截并列出回归题（CI 未在真实 runner 上执行，以同一命令的本地拦截结果替代，见 05） | 完成 |
+| T27 运营台 | 01 S11/S12。可改：`web/src/ops/`（原计划写作 `web/ops/`，运营台是同一前端里按角色出现的一个视图）、`src/askdata/api/`、`migrations/`、`identity/` | 候选示例审核、错题归类、回放单轮留痕 | 走通一条完整闭环：标记错误 → 归类 → 提交合同修复 PR → CI 通过 → 发布 → 索引重建 → 该题转为通过（PR 与 CI 环节以工作区变更与本地门禁替代，见 05） | 完成 |
 
 ## 任务卡（交接给 Coding Agent 时填写）
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AnswerView, EvidencePanel } from './AnswerView'
+import OpsConsole from './ops/OpsConsole'
 import {
   ApiFailure,
   type Catalog,
@@ -98,6 +99,7 @@ function TurnView({
           <div className="refusal" data-testid="refusal">
             <div className="refusal-title">{f.refusal.title}</div>
             <p>{f.refusal.message}</p>
+            <Feedback turn={turn} onRate={(r) => onRate(turn, r)} />
           </div>
         )}
         {!turn.pending && f?.event === 'error' && f.error && (
@@ -116,6 +118,7 @@ export default function App() {
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
+  const [view, setView] = useState<'ask' | 'ops'>('ask')
   const conversation = useRef<string | undefined>(undefined)
   const nextId = useRef(1)
   const bottom = useRef<HTMLDivElement>(null)
@@ -196,18 +199,30 @@ export default function App() {
     [patch, user],
   )
 
+  const isOps = users.find((u) => u.user_id === user)?.roles.includes('ops') ?? false
   const examples = (catalog?.lines ?? []).flatMap((l) => l.measures.slice(0, 2).map((m) => `上个月${m.title}`)).slice(0, 4)
 
   return (
     <div className="app">
       <header>
         <h1>智能问数</h1>
+        {isOps && (
+          <nav className="tabs">
+            <button className={view === 'ask' ? '' : 'ghost'} onClick={() => setView('ask')} data-testid="view-ask">
+              问数
+            </button>
+            <button className={view === 'ops' ? '' : 'ghost'} onClick={() => setView('ops')} data-testid="view-ops">
+              运营台
+            </button>
+          </nav>
+        )}
         <label className="who">
           当前身份
           <select value={user} onChange={(e) => {
               // 换身份等于换一个人，会话从头开始
               conversation.current = undefined
               setTurns([])
+              setView('ask')
               setUser(e.target.value)
             }} data-testid="user-select">
             {users.map((u) => (
@@ -218,6 +233,12 @@ export default function App() {
           </select>
         </label>
       </header>
+      {isOps && view === 'ops' ? (
+        <main>
+          <OpsConsole user={user} />
+        </main>
+      ) : (
+        <>
       <main>
         {loadError && <div className="error">{loadError}</div>}
         {turns.length === 0 && !loadError && (
@@ -255,6 +276,8 @@ export default function App() {
           发送
         </button>
       </form>
+        </>
+      )}
     </div>
   )
 }

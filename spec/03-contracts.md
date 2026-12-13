@@ -491,15 +491,22 @@ class Decision(BaseModel):
 | `POST /v1/ask` | `{conversation_id?, question}` → SSE 事件流 | 用户身份有效；已有会话只能由它的主人续问；问题脱敏后入留痕 |
 | `POST /v1/ask/{ticket}/clarify` | `{option_member}` → SSE 事件流（从中断点恢复） | 该提问正在等待澄清且属于当前用户；选项属于给出的 `option_members`。路径用 `ticket`（一次提问含其澄清往返的编号，`clarify` 事件里给出），不是 `turn_id`：澄清后继续的那一段是新的一轮 |
 | `POST /v1/feedback` | `{turn_id, rating, comment?}` → `{ok}` | 该轮属于当前用户；rating 枚举合法；comment 脱敏后入库；`correct` 且该轮 answered 时写入候选示例（pending，每轮至多一条） |
-| `GET /v1/turns/{turn_id}` | → 该轮的问题、状态、合同版本与当时的依据 | 首版只返回当前用户自己的轮次；运营权限随 T27 加入 |
+| `GET /v1/turns/{turn_id}` | → 该轮的问题、状态、合同版本与当时的依据 | 只返回当前用户自己的轮次；运营人员回放别人的轮次用 `/v1/ops/turns/{turn_id}` |
 | `GET /v1/catalog` | → 当前用户可问的业务线、指标与维度清单 | 按用户安全上下文裁剪 |
 | `GET /v1/demo/users` | → 身份目录里的演示用户 | 仅当身份目录是文件实现时存在，真实环境不提供 |
+| `GET /v1/ops/candidates?state=` | → 候选示例清单（默认 pending） | 需 `ops` 角色，否则 403 |
+| `POST /v1/ops/candidates/{id}/review` | `{decision: accept\|reject}` → `{id, state}` | 需 `ops` 角色；只能审核 pending；采纳时与评测题库比对，问句或意图重叠则 409 `eval_overlap`；审核人取自身份，不取请求体 |
+| `GET /v1/ops/errors?state=` | → 用户标记「错误」的轮次，state 取 open（未归类）、classified、fix_submitted、closed | 需 `ops` 角色 |
+| `POST /v1/ops/errors/{turn_id}/classify` | `{category, note?}` → `{turn_id, state}` | 类别取固定枚举（9.5）；一轮只能归类一次；`not_a_bug` 直接关闭 |
+| `POST /v1/ops/errors/{turn_id}/fix` | `{change_ref, eval_case_id}` → `{turn_id, state}` | 只有 classified 且需要修复的错题；评测题必须存在于题库，否则 422 |
+| `POST /v1/ops/errors/{turn_id}/close` | → `{turn_id, state, closed_version}` | 只有 fix_submitted；该评测题的全部判分项都在基线通过集里才允许，否则 409 `eval_not_passing` |
+| `GET /v1/ops/turns/{turn_id}` | → 一轮的完整留痕 | 需 `ops` 角色；返回决定、候选、意图、展开 SQL、结果指纹、依据、反馈与归类，不含任何结果行或数值，角色不绕过行级权限 |
 
-身份：请求头 `X-Askdata-User` 带用户 ID，由身份目录校验，查不到一律 401。这是演示实现，真实环境由企业单点登录在网关处换成用户 ID。
+身份：请求头 `X-Askdata-User` 带用户 ID，由身份目录校验，查不到一律 401。身份目录条目除权限组与数据属性外可带 `roles`（平台功能角色，目前只有 `ops`）；角色决定能不能用运营台，不改变可见成员与行级范围，缺少角色的运营接口一律 403。这是演示实现，真实环境由企业单点登录在网关处换成用户 ID。
 
 SSE 事件：`mapped`（候选已产出：业务线、指标与维度的标题）、`clarify`（需澄清，附选项）、`compiled`（查询已通过预检，附展开 SQL）、`answered`（最终回答，含结论、图、表与依据）、`refused`（拒答类别与说明）、`error`。每轮以 `answered`、`clarify`、`refused`、`error` 之一结束。前端据此显示阶段进度。轮次在服务端独立任务里跑完，客户端中途断开不会让留痕写一半。
 
-错误表示统一为 `{code, message}`，`code` 取自固定枚举，不把异常堆栈外发。HTTP 错误：401 身份无效、403 会话不属于当前用户、404 不存在或不属于当前用户、422 澄清选项无效。轮次内的错误以 `error` 事件给出，`message` 取自固定文案表，不外发异常内容或数仓细节。
+错误表示统一为 `{code, message}`，`code` 取自固定枚举，不把异常堆栈外发。HTTP 错误：401 身份无效、403 会话不属于当前用户或缺少运营角色、404 不存在或不属于当前用户、422 澄清选项无效。轮次内的错误以 `error` 事件给出，`message` 取自固定文案表，不外发异常内容或数仓细节。
 
 ### 4.2 编译与执行
 
@@ -676,6 +683,27 @@ create table example_candidate (
 );
 ```
 
+```sql
+-- 错题归类：一轮至多一条；类别是固定枚举，不允许自由文本分类
+create table error_triage (
+    turn_id        text primary key references qa_trace(turn_id),
+    category       text not null check (category in
+                   ('definition','alias_missing','parse','data','capability','not_a_bug')),
+    note           text,                          -- 已脱敏
+    state          text not null check (state in ('classified','fix_submitted','closed')),
+    classified_by  text not null,
+    classified_at  timestamptz not null default now(),
+    change_ref     text,                          -- 修复所在的提交或 PR
+    eval_case_id   text,                          -- 复现该错题的评测题
+    closed_version text,                          -- 关闭时的合同版本
+    closed_at      timestamptz,
+    -- 需要修复的类别，进入 fix_submitted 之后必须同时有变更引用与评测题
+    check (state = 'classified' or category = 'not_a_bug'
+           or (change_ref is not null and eval_case_id is not null)),
+    check ((state = 'closed') = (closed_version is not null and closed_at is not null))
+);
+```
+
 `latency_ms` 按节点记录：映射、规则、模型、校验、时间解析、预检、执行、渲染。没有这一层拆分，第 8 步定位「慢在哪」只能靠猜。
 
 ## 八、脱敏规则
@@ -695,3 +723,79 @@ create table example_candidate (
 - **失败即中止。** 脱敏抛错时该轮中止（`error_code=masking_failed`），不进编排、不发模型；留痕只写占位文本，原文不入库。
 
 已知局限：数仓里没有客户姓名，无法可靠识别任意中文姓名，只能依赖提示词；脱敏规则不覆盖所有可能的个人信息写法。
+
+## 九、评测与运营闭环
+
+### 9.1 题库
+
+`semantic-contract/eval/cases/<层>.yaml`，每层一个文件，层固定九个：`single_metric`、`filter_group`、`time_semantics`、`vintage`、`parts_audit`、`cross_line_clarify`、`refuse`、`multi_turn`、`permission`，每层至少 15 题。题库与合同同仓库、同评审，但不进合同快照。
+
+一题是一段对话：单轮题只有一个 turn，多轮题是一串 turn，系统在同一会话里依次回答，每个 turn 都判分。每个 turn 的期望三选一：
+
+| 期望 | 写法 | 含义 |
+|---|---|---|
+| 回答 | `answer:` 紧凑意图 | 期望意图；判分时与系统走同一条后半段（时间解析、V01-V10、编译、执行、抑制），比结果集 |
+| 澄清 | `clarify: {target, options?}` | 期望澄清的目标；`options` 列出必须包含的选项成员 |
+| 拒答 | `refuse: <原因>` | 期望的拒答原因，取 2.2 节枚举 |
+
+澄清之后可带 `choose: <选项成员>` 与 `then: {answer|refuse}`，模拟用户选择后再判最终结果。每题可指定 `user`（默认 `u_analyst`），权限层用它切换身份。
+
+紧凑意图：`time` 写 `last_month`、`last_n_months:6` 或 `2026-10-01..2026-10-31`；`granularity` 与 `time` 同级；`filters` 的 `op` 缺省 `equals`。加载时转成 2.1 节的 `QueryIntent`，字段拼错、成员名不存在在加载阶段失败。期望省略 `time` 表示取合同默认时间。
+
+判分项编号：单轮题是题号本身；多轮题是 `题号#第几个 turn`；澄清后的期望再加 `.after`。门禁、基线、金标准都以判分项编号为键。
+
+评测的「当前时间」固定为 `2026-12-13 14:35 Asia/Shanghai`，相对时间词在任何一天跑都解析成同一区间。评测流量的会话编号以 `eval-` 开头。
+
+与已验证示例不重叠：已验证示例会进入提示词，评测题与它重合就退化成背题。重叠有两种：问句相同（忽略空白与标点）、期望意图相同。`check` 对已采纳（accepted）的候选示例做这个检查；运营台采纳候选示例时同样检查，重叠则拒绝采纳。
+
+### 9.2 判分
+
+| 期望 | 判分结果 | 条件 |
+|---|---|---|
+| 回答 | `correct` | 系统回答，且结果集的内容指纹等于期望意图执行后的内容指纹 |
+| | `wrong_number` | 系统回答了，结果集不一致 |
+| | `unexpected_clarify` / `unexpected_refuse` / `error` | 系统没有回答 |
+| | `golden_drift` | 期望意图现在算出的指纹与金标准不一致（口径或数据变了，见 9.4） |
+| 澄清 | `clarify_ok` | 系统澄清，目标一致，且包含全部必含选项 |
+| | `missed_clarify` / `wrong_clarify_target` / `wrong_clarify_options` | 未澄清、目标不对、选项缺 |
+| 拒答 | `refuse_ok` | 系统拒答，原因一致 |
+| | `missed_refuse` / `wrong_refuse_reason` | 未拒答、原因不对 |
+| 任一 | `authoring_error` | 期望意图自己通不过校验或编译，是题库的错 |
+| 任一 | `skipped` | `choose` 之前没有产生澄清，后续无法判 |
+
+内容指纹：结果行按列取值、行序无关地取哈希，去掉不携带信息的 `time_bucket` 列（只有单个取值，或与队列月份重复）。模型常给「去年全年」加一个年粒度，数字完全一样、只多一列，这不算答错。其余差异（多一个指标、多一个维度、过滤不同、对比期不同）都算答错。
+
+### 9.3 报告指标
+
+分母都是判分项，不是题目。
+
+| 指标 | 定义 |
+|---|---|
+| 应答准确率 | 期望回答的项里，`correct` 的比例 |
+| 错数率 | 期望回答的项里，`wrong_number` 的比例（最危险的一类） |
+| 误拒率、误澄清率 | 期望回答的项里，系统拒答、澄清的比例 |
+| 澄清召回 | 期望澄清的项里，系统确实澄清了的比例；另报目标与选项也命中的比例 |
+| 澄清精确率 | 系统发出澄清的全部项里，期望也是澄清的比例 |
+| 拒答正确率 | 期望拒答的项里，拒答且原因一致的比例 |
+| 规则命中率 | 系统有结果的项里，由规则解析器直接处理、没有调用模型的比例 |
+| P50、P95 | 判分项端到端耗时；评测并发运行，含排队，只用于相对比较 |
+
+### 9.4 金标准、基线与门禁
+
+- **金标准** `semantic-contract/eval/golden.json`：每个回答类判分项的期望内容指纹。口径或数据变了，指纹变，对应项判 `golden_drift`。口径有意修改时由修改者 `bless` 重写，指纹差异出现在评审里。`check` 不调用模型，只重算指纹并对比，几十秒即可发现口径漂移。
+- **基线** `semantic-contract/eval/baseline.json`：上次认可的、**连续 3 次**全量评测都通过的判分项。模型输出有随机性，只通过一次的不进基线。
+- **门禁**：`check` 加一次全量评测。基线里的项现在失败即为回归；回归项所在的题复跑一次，两次都失败才算回归并拦截。基线里的项在题库中消失也拦截（删题要重新 baseline，不能借删题掩盖回归）。输出回归题清单、新通过清单。
+- 触发：合同、身份目录、提示词与规则（`parsing`）、校验、映射、编译、编排、安全、评测自身任一变更，见 `.github/workflows/eval-gate.yml`。评测要连局域网的数仓、业务库与模型服务，只能跑在自托管 runner 上。
+
+### 9.5 错题闭环
+
+错题 = 用户对某一轮标记 `wrong`（回答、拒答都可标）。队列里的状态：
+
+```
+（未归类）-- classify --> classified -- fix --> fix_submitted -- close --> closed
+                 -- category = not_a_bug --> closed
+```
+
+类别固定六个：`definition` 口径定义有误、`alias_missing` 别名或取值说法缺失、`parse` 解析错误（提示词、规则、示例）、`data` 数据质量或时效、`capability` 超出当前能力、`not_a_bug` 回答无误。修复入口：`definition`、`alias_missing` 改合同；`parse` 改提示词、规则、示例；`data` 找数据侧；`capability` 进需求池。
+
+关闭的前提是「复现该错题的评测题已在基线里通过」，由代码核对基线文件，不是人声明。完整闭环：用户标记错误 → 运营归类 → 修复（合同、提示词或规则）与新增评测题一起提交 → 门禁通过 → 发布（合同升版、索引重建）→ 重新 baseline → 关闭。

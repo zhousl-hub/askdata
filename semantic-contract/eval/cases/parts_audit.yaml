@@ -1,0 +1,60 @@
+# 第 5 层：备件稽核。外采外销、关注件、虚假工单、异常流向，全部是备件线指标。
+layer: parts_audit
+title: 备件稽核
+cases:
+  - id: pa-01
+    q: 上个月外采占比
+    answer: {line: parts_credit, metrics: [external_purchase_share]}
+  - id: pa-02
+    q: 各大区的外采占比
+    answer: {line: parts_credit, metrics: [external_purchase_share], dimensions: [org_region]}
+  - id: pa-03
+    q: 外采外销金额
+    answer: {line: parts_credit, metrics: [outsource_resale_amount]}
+  - id: pa-04
+    q: 各品类关注件的用量偏离度
+    answer: {line: parts_credit, metrics: [watchlist_usage_deviation], dimensions: [part_category]}
+  - id: pa-05
+    q: 上个月关注件用量异常的经销商有多少家
+    answer: {line: parts_credit, metrics: [watchlist_anomaly_dealer_count]}
+  - id: pa-06
+    q: 按维修类型看疑似虚假工单数
+    answer: {line: parts_credit, metrics: [suspected_fake_order_count], dimensions: [repair_type]}
+  - id: pa-07
+    q: 各大区疑似虚假工单占比
+    answer: {line: parts_credit, metrics: [suspected_fake_order_share], dimensions: [org_region]}
+  - id: pa-08
+    q: 按收货方类型看异常流向发货金额
+    answer: {line: parts_credit, metrics: [abnormal_flow_amount], dimensions: [dest_type]}
+  - id: pa-09
+    q: 上个月异常流向占比同比
+    answer: {line: parts_credit, metrics: [abnormal_flow_share], time: last_month, compare: yoy}
+  - id: pa-10
+    q: 疑似虚假工单数环比
+    answer:
+      line: parts_credit
+      metrics: [suspected_fake_order_count]
+      time: last_month
+      compare: mom
+  - id: pa-11
+    q: 窜货金额是多少
+    answer: {line: parts_credit, metrics: [abnormal_flow_amount]}
+  - id: pa-12
+    q: 各等级经销商的外采占比
+    answer: {line: parts_credit, metrics: [external_purchase_share], dimensions: [dealer_grade]}
+  - id: pa-13
+    q: 最近6个月外采占比趋势
+    answer:
+      line: parts_credit
+      metrics: [external_purchase_share]
+      time: "last_n_months:6"
+      granularity: month
+  - id: pa-14
+    q: 各省份关注件用量偏离度
+    answer: {line: parts_credit, metrics: [watchlist_usage_deviation], dimensions: [province]}
+  - id: pa-15
+    q: 各车型疑似虚假工单数
+    answer: {line: parts_credit, metrics: [suspected_fake_order_count], dimensions: [vehicle_model]}
+  - id: pa-16
+    q: 按去向大区看异常流向发货金额
+    answer: {line: parts_credit, metrics: [abnormal_flow_amount], dimensions: [dest_region]}

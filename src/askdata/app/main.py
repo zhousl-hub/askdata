@@ -7,6 +7,7 @@ import structlog
 from fastapi import FastAPI
 
 from askdata.api.engine import attach, build_engine
+from askdata.api.ops import router as ops_router
 from askdata.api.routes import ApiError, api_error_handler
 from askdata.api.routes import router as api_router
 from askdata.app.db import Pools
@@ -39,6 +40,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="AskData", lifespan=lifespan)
     app.include_router(health_router)
     app.include_router(api_router)
+    app.include_router(ops_router)
     app.add_exception_handler(ApiError, api_error_handler)
     return app
 

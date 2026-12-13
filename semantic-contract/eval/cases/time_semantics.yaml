@@ -1,0 +1,81 @@
+# 第 3 层：时间语义。相对时间词、绝对区间、同比环比、点时点与区间指标的差异。
+# 今天固定为 2026-12-13，数仓数据到 2026-11。
+layer: time_semantics
+title: 时间语义
+cases:
+  - id: ts-01
+    q: 去年全年放款金额
+    answer: {line: auto_finance, metrics: [disbursement_amount], time: last_year}
+  - id: ts-02
+    q: 今年以来放款金额
+    answer: {line: auto_finance, metrics: [disbursement_amount], time: year_to_date}
+  - id: ts-03
+    q: 上季度放款金额
+    answer: {line: auto_finance, metrics: [disbursement_amount], time: last_quarter}
+  - id: ts-04
+    q: 最近3个月每个月的放款金额
+    answer:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      time: "last_n_months:3"
+      granularity: month
+  - id: ts-05
+    q: 2026年10月放款金额
+    answer:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      time: "2026-10-01..2026-10-31"
+  - id: ts-06
+    q: 2026年第三季度放款笔数
+    answer:
+      line: auto_finance
+      metrics: [disbursement_count]
+      time: "2026-07-01..2026-09-30"
+  - id: ts-07
+    q: 上个月放款金额同比
+    answer: {line: auto_finance, metrics: [disbursement_amount], time: last_month, compare: yoy}
+  - id: ts-08
+    q: 上个月放款金额环比
+    answer: {line: auto_finance, metrics: [disbursement_amount], time: last_month, compare: mom}
+  - id: ts-09
+    q: 2026年6月末在贷余额
+    answer:
+      line: auto_finance
+      metrics: [outstanding_balance]
+      time: "2026-06-01..2026-06-30"
+  - id: ts-10
+    q: 上个月应收账款余额环比
+    answer: {line: parts_credit, metrics: [ar_balance], time: last_month, compare: mom}
+  - id: ts-11
+    q: 今年每个月的放款金额
+    answer:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      time: year_to_date
+      granularity: month
+  - id: ts-12
+    q: 最近6个月M1+逾期率趋势
+    answer:
+      line: auto_finance
+      metrics: [m1_plus_overdue_rate]
+      time: "last_n_months:6"
+      granularity: month
+  - id: ts-13
+    q: 上季度申请件数
+    answer: {line: auto_finance, metrics: [application_count], time: last_quarter}
+  - id: ts-14
+    q: 本月放款金额
+    answer: {line: auto_finance, metrics: [disbursement_amount], time: this_month}
+  - id: ts-15
+    q: 去年每个季度的放款金额
+    answer:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      time: last_year
+      granularity: quarter
+  - id: ts-16
+    q: 今年的在贷余额
+    clarify: {target: time}
+  - id: ts-17
+    q: 去年全年的应收账款余额
+    clarify: {target: time}

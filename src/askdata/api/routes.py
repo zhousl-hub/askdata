@@ -319,5 +319,11 @@ async def demo_users(request: Request) -> dict[str, Any]:
     for uid in directory.user_ids():
         sec = build_context(uid, directory, contract)
         group = contract.policy.group(sec.group) if sec.group else None
-        users.append({"user_id": uid, "group": group.title if group else None})
+        users.append(
+            {
+                "user_id": uid,
+                "group": group.title if group else None,
+                "roles": list(directory.lookup(uid).roles),
+            }
+        )
     return {"users": users}

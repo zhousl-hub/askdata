@@ -1,0 +1,72 @@
+# 第 9 层：权限。同一问句在不同身份下的结果不同：范围内的回答按行级范围取数，越权的拒答 no_permission。
+# 渠道经理只见汽车金融线且限定渠道；大区授信管理员只见备件线的部分成员且限定大区。
+layer: permission
+title: 权限
+cases:
+  - id: pm-01
+    user: u_channel_huatong
+    q: 上个月各渠道放款金额
+    answer: {line: auto_finance, metrics: [disbursement_amount], dimensions: [channel_sp]}
+  - id: pm-02
+    user: u_channel_huatong
+    q: 快易车上个月放款金额
+    refuse: no_permission
+  - id: pm-03
+    user: u_channel_huatong
+    q: 上个月放款金额
+    answer: {line: auto_finance, metrics: [disbursement_amount]}
+  - id: pm-04
+    user: u_channel_huatong
+    q: 各产品类型上个月放款笔数
+    answer: {line: auto_finance, metrics: [disbursement_count], dimensions: [product_type]}
+  - id: pm-05
+    user: u_channel_huatong
+    q: 上个月应收账款余额
+    refuse: no_permission
+  - id: pm-06
+    user: u_channel_kuaiyi
+    q: 华通汽车上个月放款金额
+    refuse: no_permission
+  - id: pm-07
+    user: u_channel_kuaiyi
+    q: 上个月M1+逾期率按渠道
+    answer: {line: auto_finance, metrics: [m1_plus_overdue_rate], dimensions: [channel_sp]}
+  - id: pm-08
+    user: u_channel_kuaiyi
+    q: 上个月放款金额
+    answer: {line: auto_finance, metrics: [disbursement_amount]}
+  - id: pm-09
+    user: u_region_east_south
+    q: 各大区应收账款余额
+    answer: {line: parts_credit, metrics: [ar_balance], dimensions: [org_region]}
+  - id: pm-10
+    user: u_region_east_south
+    q: 华北的应收账款余额
+    refuse: no_permission
+  - id: pm-11
+    user: u_region_east_south
+    q: 上个月放款金额
+    refuse: no_permission
+  - id: pm-12
+    user: u_region_east_south
+    q: 上个月DSO
+    answer: {line: parts_credit, metrics: [dso]}
+  - id: pm-13
+    user: u_region_east_south
+    q: 上个月外采占比
+    refuse: no_permission
+  - id: pm-14
+    user: u_region_east_south
+    q: 疑似虚假工单数
+    refuse: no_permission
+  - id: pm-15
+    user: u_director
+    q: 上个月外采占比
+    answer: {line: parts_credit, metrics: [external_purchase_share]}
+  - id: pm-16
+    user: u_director
+    q: 快易车上个月放款金额
+    answer:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      filters: [{member: channel_sp, values: [SP-快易车]}]

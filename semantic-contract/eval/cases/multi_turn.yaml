@@ -1,0 +1,146 @@
+# 第 8 层：多轮追问。每个 turn 都判分，期望写完整意图（追问补丁合并后的结果）。
+layer: multi_turn
+title: 多轮追问
+cases:
+  - id: mt-01
+    turns:
+      - q: 上个月放款金额
+        answer: {line: auto_finance, metrics: [disbursement_amount]}
+      - q: 按渠道看
+        answer: {line: auto_finance, metrics: [disbursement_amount], dimensions: [channel_sp]}
+  - id: mt-02
+    turns:
+      - q: 上个月各渠道放款金额
+        answer: {line: auto_finance, metrics: [disbursement_amount], dimensions: [channel_sp]}
+      - q: 只看快易车
+        answer:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          dimensions: [channel_sp]
+          filters: [{member: channel_sp, values: [SP-快易车]}]
+  - id: mt-03
+    turns:
+      - q: 上个月放款金额
+        answer: {line: auto_finance, metrics: [disbursement_amount]}
+      - q: 换成放款笔数
+        answer: {line: auto_finance, metrics: [disbursement_count]}
+  - id: mt-04
+    turns:
+      - q: 上个月放款金额
+        answer: {line: auto_finance, metrics: [disbursement_amount], time: last_month}
+      - q: 同比呢
+        answer:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          time: last_month
+          compare: yoy
+  - id: mt-05
+    turns:
+      - q: 上个月各渠道放款金额
+        answer: {line: auto_finance, metrics: [disbursement_amount], dimensions: [channel_sp]}
+      - q: 换成上上个月
+        answer:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          dimensions: [channel_sp]
+          time: month_before_last
+  - id: mt-06
+    turns:
+      - q: 上个月各渠道放款金额
+        answer: {line: auto_finance, metrics: [disbursement_amount], dimensions: [channel_sp]}
+      - q: 只要前3名
+        answer:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          dimensions: [channel_sp]
+          order: {member: disbursement_amount, direction: desc}
+          limit: 3
+  - id: mt-07
+    turns:
+      - q: 上个月放款金额
+        answer: {line: auto_finance, metrics: [disbursement_amount]}
+      - q: 再按产品类型拆分
+        answer: {line: auto_finance, metrics: [disbursement_amount], dimensions: [product_type]}
+  - id: mt-08
+    turns:
+      - q: 上个月各渠道放款金额
+        answer: {line: auto_finance, metrics: [disbursement_amount], dimensions: [channel_sp]}
+      - q: 不分渠道了，看总数
+        answer: {line: auto_finance, metrics: [disbursement_amount]}
+  - id: mt-09
+    turns:
+      - q: 上个月放款金额
+        answer: {line: auto_finance, metrics: [disbursement_amount]}
+      - q: 备件的应收账款余额呢
+        answer: {line: parts_credit, metrics: [ar_balance]}
+  - id: mt-10
+    turns:
+      - q: 各大区应收账款余额
+        answer: {line: parts_credit, metrics: [ar_balance], dimensions: [org_region]}
+      - q: 只看华东
+        answer:
+          line: parts_credit
+          metrics: [ar_balance]
+          dimensions: [org_region]
+          filters: [{member: org_region, values: [华东]}]
+  - id: mt-11
+    turns:
+      - q: 上个月各渠道放款金额
+        answer: {line: auto_finance, metrics: [disbursement_amount], dimensions: [channel_sp]}
+      - q: 环比呢
+        answer:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          dimensions: [channel_sp]
+          time: last_month
+          compare: mom
+  - id: mt-12
+    turns:
+      - q: 上个月M1+逾期率
+        answer: {line: auto_finance, metrics: [m1_plus_overdue_rate]}
+      - q: 换成M3+
+        answer: {line: auto_finance, metrics: [m3_plus_overdue_rate]}
+  - id: mt-13
+    turns:
+      - q: 上个月各渠道放款金额
+        answer: {line: auto_finance, metrics: [disbursement_amount], dimensions: [channel_sp]}
+      - q: 不要快易车
+        answer:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          dimensions: [channel_sp]
+          filters: [{member: channel_sp, op: notEquals, values: [SP-快易车]}]
+  - id: mt-14
+    turns:
+      - q: 逾期率是多少
+        clarify: {target: business_line}
+        choose: auto_finance__m1_plus_overdue_rate
+        then:
+          answer: {line: auto_finance, metrics: [m1_plus_overdue_rate]}
+      - q: 按渠道看
+        answer:
+          line: auto_finance
+          metrics: [m1_plus_overdue_rate]
+          dimensions: [channel_sp]
+  - id: mt-15
+    turns:
+      - q: 上个月放款金额
+        answer: {line: auto_finance, metrics: [disbursement_amount]}
+      - q: 按月看今年的
+        answer:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          time: year_to_date
+          granularity: month
+  - id: mt-16
+    turns:
+      - q: 上个月新车贷放款金额
+        answer:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          filters: [{member: product_type, values: [新车贷]}]
+      - q: 二手车贷呢
+        answer:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          filters: [{member: product_type, values: [二手车贷]}]

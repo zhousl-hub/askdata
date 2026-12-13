@@ -32,6 +32,26 @@ migrate: ## 对业务库执行迁移到最新版本
 	uv run --env-file $(ENV_FILE) alembic upgrade head
 	uv run --env-file $(ENV_FILE) python jobs/setup_checkpointer.py
 
+.PHONY: eval-check
+eval-check: ## 评测题库自检：期望可执行、金标准指纹、与示例不重叠（不调用模型）
+	uv run --env-file $(ENV_FILE) python -m askdata.evaluation check
+
+.PHONY: eval
+eval: ## 全量评测并输出报告
+	uv run --env-file $(ENV_FILE) python -m askdata.evaluation run
+
+.PHONY: eval-gate
+eval-gate: ## 回归门禁：题库自检加全量评测，对照基线，有回归即失败
+	uv run --env-file $(ENV_FILE) python -m askdata.evaluation gate
+
+.PHONY: eval-bless
+eval-bless: ## 重写金标准指纹（口径有意变更后执行，指纹差异进评审）
+	uv run --env-file $(ENV_FILE) python -m askdata.evaluation bless
+
+.PHONY: eval-baseline
+eval-baseline: ## 连续评测 3 次，稳定通过的判分项写入基线
+	uv run --env-file $(ENV_FILE) python -m askdata.evaluation baseline
+
 .PHONY: run
 run: ## 本地启动服务
 	uv run --env-file $(ENV_FILE) uvicorn askdata.app.main:app --reload --port 8000

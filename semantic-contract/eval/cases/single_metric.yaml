@@ -1,0 +1,59 @@
+# 第 1 层：单指标。问句只带一个指标（可带时间），不分组不过滤。
+# 期望意图省略 time 表示取合同默认时间（上个月），判分比结果集，写法不影响结果。
+layer: single_metric
+title: 单指标
+cases:
+  - id: sm-01
+    q: 上个月放款金额是多少
+    answer: {line: auto_finance, metrics: [disbursement_amount]}
+  - id: sm-02
+    q: 上个月放款了多少笔
+    answer: {line: auto_finance, metrics: [disbursement_count]}
+  - id: sm-03
+    q: 上个月进件量
+    answer: {line: auto_finance, metrics: [application_count]}
+  - id: sm-04
+    q: 上个月的审批通过率是多少
+    answer: {line: auto_finance, metrics: [approval_rate]}
+  - id: sm-05
+    q: 上个月件均放款金额
+    answer: {line: auto_finance, metrics: [avg_disbursement]}
+  - id: sm-06
+    q: 当前在贷余额是多少
+    answer: {line: auto_finance, metrics: [outstanding_balance]}
+  - id: sm-07
+    q: 在贷客户数
+    answer: {line: auto_finance, metrics: [active_borrower_count]}
+  - id: sm-08
+    q: 上个月FPD30是多少
+    answer: {line: auto_finance, metrics: [fpd30_rate]}
+  - id: sm-09
+    q: 上个月M1+逾期率
+    answer: {line: auto_finance, metrics: [m1_plus_overdue_rate]}
+  - id: sm-10
+    q: 上个月M3+逾期率
+    answer: {line: auto_finance, metrics: [m3_plus_overdue_rate]}
+  - id: sm-11
+    q: 上个月M0到M1的迁徙率
+    answer: {line: auto_finance, metrics: [m0_m1_migration_rate]}
+  - id: sm-12
+    q: 上个月回收率
+    answer: {line: auto_finance, metrics: [recovery_rate]}
+  - id: sm-13
+    q: 90天以上不良率是多少
+    clarify: {target: business_line}
+  - id: sm-13b
+    q: 汽车金融的90+不良率是多少
+    answer: {line: auto_finance, metrics: [npl_90_rate]}
+  - id: sm-14
+    q: 上个月应收账款余额
+    answer: {line: parts_credit, metrics: [ar_balance]}
+  - id: sm-15
+    q: 额度占用率是多少
+    answer: {line: parts_credit, metrics: [limit_utilization]}
+  - id: sm-16
+    q: 上个月DSO
+    answer: {line: parts_credit, metrics: [dso]}
+  - id: sm-17
+    q: 上个月备件回款率
+    answer: {line: parts_credit, metrics: [collection_rate]}

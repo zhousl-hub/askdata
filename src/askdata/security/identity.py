@@ -19,6 +19,8 @@ class UserEntry(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     group: str
+    # 平台功能角色（如 ops 运营台），与数据权限组无关：角色不放大也不缩小可见数据
+    roles: tuple[str, ...] = ()
     # 数据属性：属性名 -> 取值列表，如 channels、regions
     attributes: dict[str, tuple[str, ...]] = Field(default_factory=dict)
 

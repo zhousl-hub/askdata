@@ -8,6 +8,11 @@ users:
   u_director:
     group: risk_analyst
 
+  # 运营台使用者：数据权限同风控分析，另有 ops 角色
+  u_ops:
+    group: risk_analyst
+    roles: [ops]
+
   # 负责两个渠道
   u_channel_huatong:
     group: channel_manager

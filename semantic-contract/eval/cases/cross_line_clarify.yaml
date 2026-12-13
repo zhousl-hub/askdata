@@ -1,0 +1,63 @@
+# 第 6 层：跨线与同词歧义。两条业务线共用的词、同一业务线内多个指标共用的词，必须澄清而不是猜。
+layer: cross_line_clarify
+title: 跨线与歧义澄清
+cases:
+  - id: cc-01
+    q: 逾期率是多少
+    clarify:
+      target: business_line
+      options: [auto_finance__m1_plus_overdue_rate, parts_credit__ar_overdue_90_share]
+  - id: cc-02
+    q: 上个月不良率
+    clarify:
+      target: business_line
+      options: [auto_finance__m3_plus_overdue_rate, parts_credit__ar_overdue_90_share]
+  - id: cc-03
+    q: 上个月的逾期率
+    clarify: {target: business_line}
+  - id: cc-04
+    q: 各大区的逾期率
+    clarify: {target: business_line}
+  - id: cc-05
+    q: 余额是多少
+    clarify:
+      target: business_line
+      options: [auto_finance__outstanding_balance, parts_credit__ar_balance]
+  - id: cc-06
+    q: 上个月的余额
+    clarify: {target: business_line}
+  - id: cc-07
+    q: 异常占比
+    clarify:
+      target: metric
+      options: [suspected_fake_order_share, abnormal_flow_share]
+  - id: cc-08
+    q: 各大区可疑比例
+    clarify: {target: metric}
+  - id: cc-09
+    q: 汽车金融的逾期率
+    clarify: {target: metric}
+  - id: cc-10
+    q: 车贷线的不良率
+    clarify: {target: metric}
+  - id: cc-11
+    q: 逾期率最高的渠道是哪个
+    clarify: {target: metric}
+  - id: cc-12
+    q: 备件线的逾期率
+    answer: {line: parts_credit, metrics: [ar_overdue_90_share]}
+  - id: cc-13
+    q: 备件的不良率是多少
+    answer: {line: parts_credit, metrics: [ar_overdue_90_share]}
+  - id: cc-14
+    q: 汽车金融的在贷余额
+    answer: {line: auto_finance, metrics: [outstanding_balance]}
+  - id: cc-15
+    q: 备件线的余额
+    answer: {line: parts_credit, metrics: [ar_balance]}
+  - id: cc-16
+    q: 逾期率
+    clarify: {target: business_line}
+    choose: parts_credit__ar_overdue_90_share
+    then:
+      answer: {line: parts_credit, metrics: [ar_overdue_90_share]}

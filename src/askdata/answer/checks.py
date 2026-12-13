@@ -57,7 +57,7 @@ class QueryResult:
     fingerprint: str
 
 
-def _fingerprint(rows: list[Row]) -> str:
+def fingerprint_rows(rows: list[Row]) -> str:
     """结果集规范化排序后的哈希，用于回放比对。"""
     canonical = sorted(json.dumps(r, sort_keys=True, default=str, ensure_ascii=False) for r in rows)
     return hashlib.sha256("\n".join(canonical).encode("utf-8")).hexdigest()[:16]
@@ -98,7 +98,7 @@ def build_result(run: QueryRun, min_count: int = MIN_SUBJECT_COUNT) -> QueryResu
         truncated=run.total > len(table.rows),
         suppressed_rows=suppressed,
         data_as_of=run.data_as_of,
-        fingerprint=_fingerprint(kept),
+        fingerprint=fingerprint_rows(kept),
     )
 
 

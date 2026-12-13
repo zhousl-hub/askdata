@@ -45,7 +45,7 @@ dimensions:
   dealer_grade:
     title: 经销商等级
     description: 经销商的信用等级，A 最优、D 最差
-    aliases: [经销商等级, 经销商评级, 评级]
+    aliases: [经销商等级, 经销商评级, 评级, 等级, 级别, A级, 信用等级]
     columns:
       pc_fct_dealer_snapshot: { join: dealer, column: dealer_grade }
       pc_fct_ar_snapshot: { join: dealer, column: dealer_grade }
@@ -175,7 +175,7 @@ dimensions:
   dest_region:
     title: 实际收货区域
     description: 发货单实际收货的区域，与授权大区不一致即为跨区
-    aliases: [收货区域, 实际收货区域, 去向区域]
+    aliases: [收货区域, 实际收货区域, 去向区域, 去向大区, 收货大区]
     columns:
       pc_fct_shipment: dest_region
     value_source: { table: pc_fct_shipment, column: dest_region }

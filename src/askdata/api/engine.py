@@ -5,6 +5,7 @@
 
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
+from pathlib import Path
 
 import psycopg
 from fastapi import FastAPI
@@ -33,8 +34,13 @@ class Engine:
     directory: IdentityDirectory
 
 
-async def build_engine(settings: Settings, pools: Pools, stack: AsyncExitStack) -> Engine:
-    contract = load_contract(DEFAULT_ROOT)
+async def build_engine(
+    settings: Settings,
+    pools: Pools,
+    stack: AsyncExitStack,
+    contract_root: Path = DEFAULT_ROOT,
+) -> Engine:
+    contract = load_contract(contract_root)
     index = ContractIndex.build(contract)
     with psycopg.connect(settings.app_dsn.get_secret_value()) as conn:
         dictionary = ValueDictionary.load(conn)

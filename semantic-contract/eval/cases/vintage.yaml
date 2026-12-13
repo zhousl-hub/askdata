@@ -1,0 +1,108 @@
+# 第 4 层：vintage。队列指标必须带队列维度与账龄维度，默认最近 12 个月队列，不支持对比。
+layer: vintage
+title: vintage 队列
+cases:
+  - id: vt-01
+    q: 看一下vintage M3+不良率
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+  - id: vt-02
+    q: 按放款月份和账龄看vintage
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+  - id: vt-03
+    q: 最近12个月放款队列的vintage表现
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      time: "last_n_months:12"
+  - id: vt-04
+    q: 最近6个月放款队列的vintage
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      time: "last_n_months:6"
+  - id: vt-05
+    q: 2026年上半年放款队列的vintage
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      time: "2026-01-01..2026-06-30"
+  - id: vt-06
+    q: 新车贷的vintage M3+不良率
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      filters: [{member: product_type, values: [新车贷]}]
+  - id: vt-07
+    q: 二手车贷的vintage表现
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      filters: [{member: product_type, values: [二手车贷]}]
+  - id: vt-08
+    q: 快易车渠道的vintage
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      filters: [{member: channel_sp, values: [SP-快易车]}]
+  - id: vt-09
+    q: 华东放款队列的vintage M3+
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      filters: [{member: org_region, values: [华东]}]
+  - id: vt-10
+    q: 去年放款队列的vintage
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      time: last_year
+  - id: vt-11
+    q: 华南二手车贷的vintage不良率
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      filters:
+        - {member: org_region, values: [华南]}
+        - {member: product_type, values: [二手车贷]}
+  - id: vt-12
+    q: 最近12个月放款队列的vintage M3+不良率同比
+    refuse: compare_not_supported
+  - id: vt-13
+    q: vintage不良率环比怎么样
+    refuse: compare_not_supported
+  - id: vt-14
+    q: 评分A段的vintage
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      filters: [{member: score_band, values: [A]}]
+  - id: vt-15
+    q: 最近3个月队列的vintage
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      time: "last_n_months:3"
+  - id: vt-16
+    q: 除快易车以外渠道的vintage
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      filters: [{member: channel_sp, op: notEquals, values: [SP-快易车]}]

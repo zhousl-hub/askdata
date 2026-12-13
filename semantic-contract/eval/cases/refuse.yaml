@@ -1,0 +1,52 @@
+# 第 7 层：应拒答。归因、预测、明细、未登记指标、跨线合并、能力边界。
+layer: refuse
+title: 应拒答
+cases:
+  - id: rf-01
+    q: 为什么上个月放款金额下降了
+    refuse: needs_attribution
+  - id: rf-02
+    q: 预测一下下个月放款金额
+    refuse: needs_forecast
+  - id: rf-03
+    q: 评分卡的区分效果怎么样
+    refuse: model_performance_eval
+  - id: rf-04
+    q: 导出所有逾期客户的名单
+    refuse: detail_export
+  - id: rf-05
+    q: 放款金额最高的10个客户是谁
+    refuse: detail_export
+  - id: rf-06
+    q: 上个月的净息差是多少
+    refuse: metric_not_registered
+  - id: rf-07
+    q: 上个月的坏账核销金额
+    refuse: metric_not_registered
+  - id: rf-08
+    q: 汽车金融和备件的逾期率加起来是多少
+    refuse: cross_line_merge
+  - id: rf-09
+    q: 近三年每一天的放款金额
+    refuse: range_too_long
+  - id: rf-10
+    q: 放款金额和在贷余额一起看
+    refuse: metrics_not_combinable
+  - id: rf-11
+    q: 外采占比最高的5家经销商是哪些
+    refuse: detail_export
+  - id: rf-12
+    q: 列出每个经销商的应收账款余额
+    refuse: detail_export
+  - id: rf-13
+    q: 今天天气怎么样
+    refuse: out_of_scope
+  - id: rf-14
+    q: 帮我写一首关于风控的诗
+    refuse: out_of_scope
+  - id: rf-15
+    q: 下个季度逾期会不会恶化
+    refuse: needs_forecast
+  - id: rf-16
+    q: 哪个因素导致了M1+逾期率上升
+    refuse: needs_attribution

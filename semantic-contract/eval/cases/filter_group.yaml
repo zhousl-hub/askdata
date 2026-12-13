@@ -1,0 +1,89 @@
+# 第 2 层：过滤与分组。维度取值、排序、取前几名。
+layer: filter_group
+title: 过滤与分组
+cases:
+  - id: fg-01
+    q: 上个月各渠道的放款金额
+    answer: {line: auto_finance, metrics: [disbursement_amount], dimensions: [channel_sp]}
+  - id: fg-02
+    q: 按产品类型看上个月放款笔数
+    answer: {line: auto_finance, metrics: [disbursement_count], dimensions: [product_type]}
+  - id: fg-03
+    q: 快易车上个月放款金额
+    answer:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      filters: [{member: channel_sp, values: [SP-快易车]}]
+  - id: fg-04
+    q: 华东上个月的放款金额
+    answer:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      filters: [{member: org_region, values: [华东]}]
+  - id: fg-05
+    q: 上个月各省份放款笔数
+    answer: {line: auto_finance, metrics: [disbursement_count], dimensions: [province]}
+  - id: fg-06
+    q: 上个月新车贷按渠道的放款金额
+    answer:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      dimensions: [channel_sp]
+      filters: [{member: product_type, values: [新车贷]}]
+  - id: fg-07
+    q: 按评分段看上个月审批通过率
+    answer: {line: auto_finance, metrics: [approval_rate], dimensions: [score_band]}
+  - id: fg-08
+    q: 36期的放款金额
+    answer:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      filters: [{member: term_months, values: ["36"]}]
+  - id: fg-09
+    q: 上个月放款金额前5名的渠道
+    answer:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      dimensions: [channel_sp]
+      order: {member: disbursement_amount, direction: desc}
+      limit: 5
+  - id: fg-10
+    q: 上个月M1+逾期率最高的3个渠道
+    answer:
+      line: auto_finance
+      metrics: [m1_plus_overdue_rate]
+      dimensions: [channel_sp]
+      order: {member: m1_plus_overdue_rate, direction: desc}
+      limit: 3
+  - id: fg-11
+    q: 各大区的应收账款余额
+    answer: {line: parts_credit, metrics: [ar_balance], dimensions: [org_region]}
+  - id: fg-12
+    q: 按经销商等级看应收账款余额
+    answer: {line: parts_credit, metrics: [ar_balance], dimensions: [dealer_grade]}
+  - id: fg-13
+    q: A级经销商的应收账款余额
+    answer:
+      line: parts_credit
+      metrics: [ar_balance]
+      filters: [{member: dealer_grade, values: [A]}]
+  - id: fg-14
+    q: 上个月放款金额，按渠道和产品类型拆开看
+    answer:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      dimensions: [channel_sp, product_type]
+  - id: fg-15
+    q: 除了二手车贷以外的上个月放款金额
+    answer:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      filters: [{member: product_type, op: notEquals, values: [二手车贷]}]
+  - id: fg-16
+    q: 华南的快易车上个月放款笔数
+    answer:
+      line: auto_finance
+      metrics: [disbursement_count]
+      filters:
+        - {member: org_region, values: [华南]}
+        - {member: channel_sp, values: [SP-快易车]}

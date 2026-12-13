@@ -98,6 +98,7 @@ export interface Stage {
 export interface DemoUser {
   user_id: string
   group: string | null
+  roles: string[]
 }
 
 export interface Catalog {
