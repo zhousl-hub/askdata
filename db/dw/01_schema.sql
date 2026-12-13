@@ -177,6 +177,144 @@ CREATE INDEX pc_ar_stat_month_idx ON pc_fct_ar_snapshot (stat_month);
 CREATE INDEX pc_dsnp_stat_month_idx ON pc_fct_dealer_snapshot (stat_month);
 
 -- ============================================================
+-- 主线 B 稽核：外采外销、虚假工单、异常备件流向、关注件用量异常
+-- 依据 03-contracts.md 第 1.5、1.7 节。疑似与异常的判定规则在数仓物化成标志列，
+-- 问数只引用标志列。标志是规则命中，不是核查结论
+-- ============================================================
+
+-- 配件维度：一跳关联目标。is_watchlist 为业务维护的关注件清单
+CREATE TABLE pc_dim_part (
+    part_id text PRIMARY KEY,
+    part_name text NOT NULL,
+    part_category text NOT NULL REFERENCES pc_dim_part_category (part_category),
+    is_watchlist smallint NOT NULL,   -- 1 = 关注件（高价值、易转售的重点配件）
+    unit_price numeric(12, 2) NOT NULL,
+    CONSTRAINT pc_part_watch_ck CHECK (is_watchlist IN (0, 1)),
+    CONSTRAINT pc_part_price_ck CHECK (unit_price > 0)
+);
+COMMENT ON TABLE pc_dim_part IS '备件配件维度，经 part_id 一跳可达';
+
+-- 进销存月快照：来自经销商进销存上报，外采与外销是经销商自行申报，存在漏报，外采占比是下限
+-- 支撑 B08 外采金额占比、B09 外采外销疑似金额、B10 关注件用量偏离度、B11 关注件用量异常经销商数
+CREATE TABLE pc_fct_part_stock_move (
+    dealer_id text NOT NULL REFERENCES pc_dim_dealer (dealer_id),
+    part_id text NOT NULL REFERENCES pc_dim_part (part_id),
+    stat_month date NOT NULL,   -- 账期月，取当月 1 日
+    opening_qty integer NOT NULL,
+    factory_purchase_qty integer NOT NULL,   -- 厂家发货数量，含流向他处的部分
+    external_purchase_qty integer NOT NULL,   -- 经销商申报的非厂家渠道采购数量
+    redirected_qty integer NOT NULL,   -- 厂家发货中未入本店体系的数量，等于异常流向的发货数量
+    repair_usage_qty integer NOT NULL,   -- 工单领用数量
+    outside_sale_qty integer NOT NULL,   -- 对外销售数量（不是用于本店维修）
+    closing_qty integer NOT NULL,
+    -- 金额物化列：让外采占比成为同一张表上两个 sum 相除
+    purchase_amount numeric(14, 2) NOT NULL,   -- 厂家采购金额 + external_purchase_amount
+    external_purchase_amount numeric(14, 2) NOT NULL,
+    repair_usage_amount numeric(14, 2) NOT NULL,
+    outside_sale_amount numeric(14, 2) NOT NULL,
+    -- 基准用量：当月工单数 × 该配件每单标准用量。让用量偏离度成为两个 sum 相除
+    baseline_usage_qty numeric(12, 2) NOT NULL,
+    outsource_resale_flag smallint NOT NULL,   -- 规则见 03 的 1.7 节
+    usage_anomaly_flag smallint NOT NULL,   -- 规则见 03 的 1.7 节
+    -- 维度列
+    part_category text NOT NULL REFERENCES pc_dim_part_category (part_category),
+    is_watchlist smallint NOT NULL,
+    PRIMARY KEY (dealer_id, part_id, stat_month),
+    CONSTRAINT pc_sm_qty_ck CHECK (
+        opening_qty >= 0 AND factory_purchase_qty >= 0 AND external_purchase_qty >= 0
+        AND redirected_qty >= 0 AND repair_usage_qty >= 0 AND outside_sale_qty >= 0
+        AND closing_qty >= 0
+    ),
+    CONSTRAINT pc_sm_redirect_ck CHECK (redirected_qty <= factory_purchase_qty),
+    -- 库存恒等式：数量必须守恒
+    CONSTRAINT pc_sm_identity_ck CHECK (
+        closing_qty = opening_qty + factory_purchase_qty + external_purchase_qty
+        - redirected_qty - repair_usage_qty - outside_sale_qty
+    ),
+    CONSTRAINT pc_sm_amount_ck CHECK (
+        external_purchase_amount >= 0 AND external_purchase_amount <= purchase_amount
+        AND repair_usage_amount >= 0 AND outside_sale_amount >= 0
+    ),
+    CONSTRAINT pc_sm_base_ck CHECK (baseline_usage_qty >= 0),
+    CONSTRAINT pc_sm_flag_ck CHECK (
+        outsource_resale_flag IN (0, 1) AND usage_anomaly_flag IN (0, 1) AND is_watchlist IN (0, 1)
+    )
+);
+COMMENT ON TABLE pc_fct_part_stock_move IS '备件进销存月快照，粒度：经销商 × 配件 × 账期月';
+
+-- 维修工单：支撑 B12 疑似虚假工单数、B13 疑似虚假工单占比
+CREATE TABLE pc_fct_work_order (
+    work_order_id text PRIMARY KEY,
+    dealer_id text NOT NULL REFERENCES pc_dim_dealer (dealer_id),
+    create_date date NOT NULL,
+    stat_month date NOT NULL,   -- create_date 所在账期月，取当月 1 日
+    create_hour smallint NOT NULL,   -- 创建时刻的小时，用于识别集中批量创建
+    vehicle_id text NOT NULL,   -- 脱敏代号，不进任何度量或维度
+    parts_amount numeric(12, 2) NOT NULL,
+    labor_amount numeric(12, 2) NOT NULL,
+    total_amount numeric(12, 2) NOT NULL,
+    -- 疑似标志：规则见 03 的 1.7 节
+    dup_repair_flag smallint NOT NULL,   -- 同车同品类短期内重复维修
+    model_mismatch_flag smallint NOT NULL,   -- 工单用料与车型适配表不符（上游校验结果）
+    batch_create_flag smallint NOT NULL,   -- 同店同一小时集中创建
+    suspected_fake_flag smallint NOT NULL,   -- 上面三者任一
+    -- 维度列
+    repair_type text NOT NULL,   -- warranty 保内索赔 / paid 客户自费 / internal 内部返修
+    vehicle_model text NOT NULL,
+    part_category text NOT NULL REFERENCES pc_dim_part_category (part_category),
+    CONSTRAINT pc_wo_hour_ck CHECK (create_hour BETWEEN 0 AND 23),
+    CONSTRAINT pc_wo_type_ck CHECK (repair_type IN ('warranty', 'paid', 'internal')),
+    CONSTRAINT pc_wo_amount_ck CHECK (
+        parts_amount >= 0 AND labor_amount >= 0 AND total_amount = parts_amount + labor_amount
+    ),
+    CONSTRAINT pc_wo_flag_ck CHECK (
+        dup_repair_flag IN (0, 1) AND model_mismatch_flag IN (0, 1)
+        AND batch_create_flag IN (0, 1) AND suspected_fake_flag IN (0, 1)
+    ),
+    -- 综合标志只是三个标志的或，不允许两者打架
+    CONSTRAINT pc_wo_suspect_ck CHECK (
+        (suspected_fake_flag = 1) = (dup_repair_flag = 1 OR model_mismatch_flag = 1 OR batch_create_flag = 1)
+    )
+);
+COMMENT ON TABLE pc_fct_work_order IS '备件维修工单，粒度：工单';
+
+-- 发货流向：厂家向经销商名下的发货单，流向他处的部分单列一行
+-- 支撑 B14 异常流向发货金额、B15 异常流向发货占比
+CREATE TABLE pc_fct_shipment (
+    ship_id text PRIMARY KEY,
+    dealer_id text NOT NULL REFERENCES pc_dim_dealer (dealer_id),
+    part_id text NOT NULL REFERENCES pc_dim_part (part_id),
+    ship_date date NOT NULL,
+    stat_month date NOT NULL,   -- ship_date 所在账期月，取当月 1 日
+    ship_qty integer NOT NULL,
+    ship_amount numeric(14, 2) NOT NULL,
+    -- 异常标志：规则见 03 的 1.7 节
+    cross_region_flag smallint NOT NULL,   -- 实际收货区域不等于经销商授权区域
+    abnormal_flow_flag smallint NOT NULL,   -- 跨区，或收货方未登记
+    -- 维度列
+    dest_type text NOT NULL,   -- dealer 本店 / sub_outlet 登记二级网点 / other_dealer 其他经销商 / unregistered 未登记
+    dest_region text NOT NULL,
+    part_category text NOT NULL REFERENCES pc_dim_part_category (part_category),
+    is_watchlist smallint NOT NULL,
+    CONSTRAINT pc_sh_qty_ck CHECK (ship_qty > 0 AND ship_amount >= 0),
+    CONSTRAINT pc_sh_type_ck CHECK (dest_type IN ('dealer', 'sub_outlet', 'other_dealer', 'unregistered')),
+    CONSTRAINT pc_sh_flag_ck CHECK (
+        cross_region_flag IN (0, 1) AND abnormal_flow_flag IN (0, 1) AND is_watchlist IN (0, 1)
+    ),
+    -- 异常标志由跨区与未登记两项决定，不允许两者打架
+    CONSTRAINT pc_sh_abn_ck CHECK (
+        (abnormal_flow_flag = 1) = (cross_region_flag = 1 OR dest_type = 'unregistered')
+    )
+);
+COMMENT ON TABLE pc_fct_shipment IS '备件发货流向，粒度：发货单行';
+
+CREATE INDEX pc_sm_stat_month_idx ON pc_fct_part_stock_move (stat_month);
+CREATE INDEX pc_wo_create_date_idx ON pc_fct_work_order (create_date);
+CREATE INDEX pc_wo_dealer_idx ON pc_fct_work_order (dealer_id, create_date);
+CREATE INDEX pc_sh_ship_date_idx ON pc_fct_shipment (ship_date);
+CREATE INDEX pc_sh_dealer_part_idx ON pc_fct_shipment (dealer_id, part_id, stat_month);
+
+-- ============================================================
 -- 只读账号授权：Agent 运行时的唯一数仓入口
 -- ============================================================
 

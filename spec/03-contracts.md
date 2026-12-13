@@ -52,7 +52,7 @@
 
 ### 1.4 首版指标登记表
 
-21 个指标，这是 T05 合同的内容清单，也是 T01 事实表列的推导依据和 T24 评测集的期望口径来源。状态：待口径负责人逐个确认（Q16）。
+29 个指标（主线 A 14 个、主线 B 15 个），这是 T05 合同的内容清单，也是 T01 事实表列的推导依据和 T24 评测集的期望口径来源。状态：待口径负责人逐个确认（Q16）。
 
 **主线 A 汽车金融（14 个）**
 
@@ -75,11 +75,11 @@
 
 A10 与 A14 是**成对登记的同义歧义项**，互相写进对方的 `ambiguous_with`。两者的差别只在阈值：A10 是逾期 61 天及以上，A14 是 91 天及以上（与监管不良贷款口径对齐）。业内两种都有人叫「M3+」或「不良率」，所以首版把它们并列登记，由澄清环节问清楚，而不是替用户选一个。这是本项目要演示的核心机制，值得多占一个指标名额。
 
-A12 vintage 只按 A10 的 M3+ 口径登记一个，不配对。vintage 的看点是队列间的横向对比，阈值换一个并不产生新信息，再配一个会让 20 个的预算失去意义。
+A12 vintage 只按 A10 的 M3+ 口径登记一个，不配对。vintage 的看点是队列间的横向对比，阈值换一个并不产生新信息，再配一个会白白占用名额。
 
 A12 用的是**曾经逾期**口径（`ever_m3_flag`）而不是当期余额口径：vintage 要回答「这批放款里有多少最终坏掉」，已核销和已回收的借据都必须留在分子里。用当期 `outstanding_balance` 会让核销后的坏账从分子消失，曲线在 MOB 后段掉头向下。分子分母都用放款额而不是余额，所以曲线不受正常还款导致的余额自然下降影响。
 
-**主线 B 汽车备件（7 个）**
+**主线 B 汽车备件（15 个：信用风险 7 个，稽核 8 个）**
 
 | 编号 | 指标 | 类型 | 分量（含声明过滤） | 时间语义 | 事实表 | 支持对比 |
 |---|---|---|---|---|---|---|
@@ -90,12 +90,24 @@ A12 用的是**曾经逾期**口径（`ever_m3_flag`）而不是当期余额口�
 | B05 | 超期 90 天以上占比 | `ratio` | `sum(ar_balance where overdue_days>=90)` ÷ `sum(ar_balance)` | `point_in_time`（`stat_month`） | ar_snapshot | yoy, mom |
 | B06 | 回款率 | `ratio` | `sum(settled_amount_in_month)` ÷ `sum(due_amount_in_month)` | `period`（`stat_month`） | ar_snapshot | yoy, mom, pop |
 | B07 | DSO 平均回款天数 | 具名函数 `dso` | `sum(ar_balance)` 期末、`sum(shipped_amount_in_month)` 期间、区间天数（来自 ResolvedTime） | `point_in_time`（`stat_month`） | ar_snapshot | yoy, mom |
+| B08 | 外采金额占比 | `ratio` | `sum(external_purchase_amount)` ÷ `sum(purchase_amount)` | `period`（`stat_month`） | part_stock_move | yoy, mom, pop |
+| B09 | 外采外销疑似金额 | `sum` | `outside_sale_amount`，过滤 `outsource_resale_flag=1` | `period`（`stat_month`） | part_stock_move | yoy, mom, pop |
+| B10 | 关注件用量偏离度 | `ratio` | `sum(repair_usage_qty where is_watchlist=1)` ÷ `sum(baseline_usage_qty where is_watchlist=1)` | `period`（`stat_month`） | part_stock_move | yoy, mom, pop |
+| B11 | 关注件用量异常经销商数 | `count_distinct` | `dealer_id`，过滤 `is_watchlist=1` 且 `usage_anomaly_flag=1` | `period`（`stat_month`） | part_stock_move | yoy, mom, pop |
+| B12 | 疑似虚假工单数 | `count` | 工单记录数，过滤 `suspected_fake_flag=1` | `period`（`create_date`） | work_order | yoy, mom, pop |
+| B13 | 疑似虚假工单占比 | `ratio` | 分子 `count(suspected_fake_flag=1)` ÷ 分母 `count(*)` | `period`（`create_date`） | work_order | yoy, mom, pop |
+| B14 | 异常流向发货金额 | `sum` | `ship_amount`，过滤 `abnormal_flow_flag=1` | `period`（`ship_date`） | shipment | yoy, mom, pop |
+| B15 | 异常流向发货占比 | `ratio` | `sum(ship_amount where abnormal_flow_flag=1)` ÷ `sum(ship_amount)` | `period`（`ship_date`） | shipment | yoy, mom, pop |
 
-B07 是唯一需要具名函数的指标，因为它的计算要用到区间天数，而天数来自 `ResolvedTime` 而不是任何一列。其余 20 个都能用 `sum` / `count` / `count_distinct` / `ratio` 表达。
+B08–B15 是稽核类指标，**疑似与异常都是规则命中，不是核查结论**：标志列在数仓里按 1.7 节的规则物化，问数只引用，回答里必须带上规则说明。B13 与 B15 成对登记 `ambiguous_with`：用户只说「异常占比」「可疑比例」时无法判断是工单还是流向，必须澄清，不替用户选。B10 的基准用量来自数仓物化的 `baseline_usage_qty`（工单数乘以配件的每单标准用量），偏离度 1.0 表示与基准持平，大于 1 表示用量偏高；它在任何分组切片下都是分子分母各自加总再相除，不对经销商偏离度取平均。
+
+稽核指标只在聚合层面回答。「哪几家经销商外采最多」属于经销商级名单，一律拒答；`count_distinct` 类的经销商数（B11）同样受最小聚合粒度约束，经销商数低于 5 的行被抑制。
+
+B07 是唯一需要具名函数的指标，因为它的计算要用到区间天数，而天数来自 `ResolvedTime` 而不是任何一列。其余 28 个都能用 `sum` / `count` / `count_distinct` / `ratio` 表达。
 
 B01 与 B02 在经销商月快照上，不在应收月快照上。额度是经销商级别的属性，而应收快照一个经销商一个月可能有多条（按发货批次），在应收表上 `sum(credit_limit)` 会按条数重复计算额度。这是 V03b「一次查询的指标必须同属一张事实表」的第一个真实用例：「授信额度总量和应收账款余额一起看」会被拒答。
 
-**主体计数度量（内部，不计入 21 个）**
+**主体计数度量（内部，不计入 29 个）**
 
 每张事实表一个，由 V09 自动补入查询，**不进白名单，模型选不到**：
 
@@ -106,6 +118,9 @@ B01 与 B02 在经销商月快照上，不在应收月快照上。额度是经�
 | loan_snapshot | `count_distinct(customer_id)` |
 | dealer_snapshot | `count_distinct(dealer_id)` |
 | ar_snapshot | `count_distinct(dealer_id)` |
+| part_stock_move | `count_distinct(dealer_id)` |
+| work_order | `count_distinct(dealer_id)` |
+| shipment | `count_distinct(dealer_id)` |
 
 **跨线同名登记（`cross_line_homonym` 成对）**
 
@@ -118,17 +133,20 @@ B01 与 B02 在经销商月快照上，不在应收月快照上。额度是经�
 
 ### 1.5 事实表必需列（T01 的推导结果）
 
-上表倒推出的列。**五张事实表**：line A 的申请、放款、借据月快照，line B 的经销商月快照、应收月快照。还款流水的信息（回收、核销）物化进借据月快照，发货与回款的月度汇总物化进应收月快照，流水表首版不建。
+上表倒推出的列。**八张事实表**：line A 的申请、放款、借据月快照，line B 的经销商月快照、应收月快照，以及稽核类的进销存月快照、维修工单、发货流向。还款流水的信息（回收、核销）物化进借据月快照，发货与回款的月度汇总物化进应收月快照，流水表首版不建。
 
 | 事实表 | 粒度 | 必需列 |
 |---|---|---|
 | `af_fct_application` | 申请 | `application_id`、`customer_id`、`apply_date`、`decision`、`reject_reason`、`approved_amount`，维度列：`channel_sp`、`product_type`、`score_band`、`org_region` |
-| `af_fct_disbursement` | 借据 | `loan_id`、`customer_id`、`disburse_date`、`disburse_amount`、`term_months`、**`fpd30_flag`**、**`fpd30_observable`**，维度列：`channel_sp`、`product_type`、`brand_series`、`score_band`、`down_payment_band`、`org_region` |
+| `af_fct_disbursement` | 借据 | `loan_id`、`application_id`（外键，仅用于追溯到申请，不进任何指标）、`customer_id`、`disburse_date`、`disburse_amount`、`term_months`、**`fpd30_flag`**、**`fpd30_observable`**，维度列：`channel_sp`、`product_type`、`brand_series`、`score_band`、`down_payment_band`、`org_region` |
 | `af_fct_loan_snapshot` | 借据 × 账期月 | `loan_id`、`customer_id`、`stat_month`、**`cohort_month`**、**`mob`**、**`cohort_origination_amount`**、**`ever_m3_flag`**、`outstanding_balance`、`overdue_stage_level`、**`prev_stage_level`**、**`prev_balance`**、**`prev_overdue_balance`**、`recovered_amount`、`written_off_amount`，维度列同 disbursement |
 | `pc_fct_dealer_snapshot` | 经销商 × 账期月 | `dealer_id`、`stat_month`、`credit_limit`、`used_limit` |
+| `pc_fct_part_stock_move` | 经销商 × 配件 × 账期月（进销存月快照，来自经销商进销存上报） | `dealer_id`、`part_id`、`stat_month`、`opening_qty`、`factory_purchase_qty`、`external_purchase_qty`、`redirected_qty`、`repair_usage_qty`、`outside_sale_qty`、`closing_qty`、**`purchase_amount`**、**`external_purchase_amount`**、`repair_usage_amount`、`outside_sale_amount`、**`baseline_usage_qty`**、**`outsource_resale_flag`**、**`usage_anomaly_flag`**，维度列：`part_category`、`is_watchlist` |
+| `pc_fct_work_order` | 维修工单 | `work_order_id`、`dealer_id`、`create_date`、`stat_month`、`create_hour`、`vehicle_id`（脱敏代号，不进任何度量或维度）、`parts_amount`、`labor_amount`、`total_amount`、**`dup_repair_flag`**、**`model_mismatch_flag`**、**`batch_create_flag`**、**`suspected_fake_flag`**，维度列：`repair_type`、`vehicle_model`、`part_category` |
+| `pc_fct_shipment` | 发货流向（厂家向经销商名下的发货单，异常部分单列一行） | `ship_id`、`dealer_id`、`part_id`、`ship_date`、`stat_month`、`ship_qty`、`ship_amount`、**`cross_region_flag`**、**`abnormal_flow_flag`**，维度列：`dest_type`、`dest_region`、`part_category`、`is_watchlist` |
 | `pc_fct_ar_snapshot` | 应收 × 账期月 | `ar_id`、`dealer_id`、`stat_month`、`ship_month`、`ar_balance`、`overdue_days`、`aging_bucket`、**`due_amount_in_month`**、**`settled_amount_in_month`**、**`shipped_amount_in_month`**，维度列：`part_category`、`term_type` |
 
-维度表三张，都只经唯一一跳到达（见 1.3）：`af_dim_customer`（`customer_id` → `city`、`province`、`customer_type`、`age_band`）、`pc_dim_dealer`（`dealer_id` → `dealer_name`、`dealer_grade`、`org_region`、`province`）、`pc_dim_part_category`（`part_category` → `category_name`）。line A 的渠道、产品、车系、评分段、首付段、组织都直接做事实表列，因为它们是**放款时点固定下来的属性**，跟着客户当前状态走反而是错的。
+维度表四张，都只经唯一一跳到达（见 1.3）：`af_dim_customer`（`customer_id` → `city`、`province`、`customer_type`、`age_band`）、`pc_dim_dealer`（`dealer_id` → `dealer_name`、`dealer_grade`、`org_region`、`province`）、`pc_dim_part_category`（`part_category` → `category_name`）、`pc_dim_part`（`part_id` → `part_name`、`part_category`、`is_watchlist`、`unit_price`）。line A 的渠道、产品、车系、评分段、首付段、组织都直接做事实表列，因为它们是**放款时点固定下来的属性**，跟着客户当前状态走反而是错的。
 
 粗体是**为了让指标落进封闭类型而物化的列**。它们的存在是 1.2 那条「能物化的先物化进表」的直接结果：
 
@@ -136,6 +154,8 @@ B01 与 B02 在经销商月快照上，不在应收月快照上。额度是经�
 - `fpd30_flag` / `fpd30_observable` 让首逾率不需要关联还款计划表。
 - `cohort_origination_amount` 与 `ever_m3_flag` 让 vintage 的分子分母都是同一列的 `sum`，按任何维度切片都成立。
 - `mob` / `aging_bucket` 让账龄查询没有日期差逻辑。
+
+稽核三张表的自洽要求（T29 生成数据时必须满足）：进销存满足库存恒等式 `closing_qty = opening_qty + factory_purchase_qty + external_purchase_qty - redirected_qty - repair_usage_qty - outside_sale_qty` 且 `closing_qty >= 0`；发货流向按 `(dealer_id, part_id, stat_month)` 汇总的 `ship_qty` 等于进销存的 `factory_purchase_qty`，其中 `abnormal_flow_flag=1` 的部分等于 `redirected_qty`；`purchase_amount` 等于厂家采购金额加 `external_purchase_amount`；所有标志列都必须能由 1.7 节的规则从同表或关联列重新算出，不能凭空写入。
 
 T02 生成数据时，这些列必须与主列自洽：`prev_*` 等于该借据上一个 `stat_month` 的对应值，首个 MOB 行为空；`cohort_origination_amount` 是该借据自身的放款额，在该借据的所有 MOB 行上恒定；`ever_m3_flag` 沿 MOB 单调不减；**已结清与已核销的借据必须继续产出快照行到观察窗口末尾**（余额为 0），否则 vintage 的分母会随 MOB 缩小。
 
@@ -155,6 +175,29 @@ T02 生成数据时，这些列必须与主列自洽：`prev_*` 等于该借据�
 | 备件超期账龄桶 | 1–30、31–60、61–90、90 天以上 |
 
 两档阈值并列登记而不是二选一：业内「M3+」既有人指 61 天以上、也有人指 90 天以上，替用户选一个等于把分歧藏进系统。并列之后，用户问「不良率多少」会触发澄清，拿到的数字带着明确的阈值标注。两条 `description` 都要由负责人签字。
+
+### 1.7 稽核标志规则与阈值（全部待确认）
+
+稽核类标志在数仓里物化，问数只引用标志列。下表是首版规则与默认阈值，**阈值是业务可调的，首版用自拟取值，由口径负责人确认后再定**。样例数据生成器按同一规则从原始字段重新计算标志，保证标志与规则一致。
+
+| 标志 | 规则 | 首版阈值 |
+|---|---|---|
+| `dup_repair_flag` | 同一经销商、同一车辆、同一维修品类，与前一张工单间隔不超过 N 天，后一张标记 | N = 30 天 |
+| `model_mismatch_flag` | 工单用料与车型适配表不符。这是上游适配校验的结果，数仓直接引用，问数侧不重算 | —— |
+| `batch_create_flag` | 同一经销商同一天同一小时创建的工单数达到 M 张，该小时内的所有工单标记 | M = 8 |
+| `suspected_fake_flag` | 上面三个标志任一命中 | —— |
+| `outsource_resale_flag` | 当月外采数量不低于 A，且外销数量不低于外采数量的 R 倍 | A = 3 件，R = 0.5 |
+| `baseline_usage_qty` | 当月工单数乘以该配件的每单标准用量（全网口径，数仓维护） | 每单标准用量按配件登记 |
+| `usage_anomaly_flag` | 当月领用量不低于基准用量的 K 倍，且超出基准用量至少 D 件 | K = 2，D = 5 件 |
+| `cross_region_flag` | 实际收货区域不等于经销商授权区域（`pc_dim_dealer.org_region`） | —— |
+| `abnormal_flow_flag` | `cross_region_flag=1`，或收货方类型为未登记（`dest_type='unregistered'`） | —— |
+
+关注件是业务维护的重点配件清单，登记在 `pc_dim_part.is_watchlist`。样例数据取 18 个高价值、易转售的配件（发动机、电气、轮胎、空调、制动、车身类中单价最高的一批）。
+
+**口径限制，回答里要写明：**
+
+- 外采与外销来自经销商进销存的**自行申报**。外采金额占比反映的是已申报的外采，隐瞒不报的部分看不到，所以它是下限，不是真实外采比例。
+- 「疑似」是规则命中，不是核查结论。规则命中后是否违规要靠人工稽核。
 
 ## 二、数据对象
 

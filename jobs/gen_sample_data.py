@@ -10,6 +10,9 @@
 时间窗口：账期月 2024-12 至 2026-11，共 24 个月。
 主线 A：按月推进逾期状态马尔可夫链，账龄、迁徙、回收、核销都由模拟产生，不是写死的样例。
 主线 B：按发货批次生成应收，按经销商等级模拟回款延迟与违约。
+主线 B 稽核（T29）：在同一批经销商上叠加进销存、维修工单、发货流向，并注入四类已知异常画像
+（外采外销、虚假工单、异常流向、关注件用量异常）。稽核部分使用独立的随机数流，
+不改变主线 A 与原有备件表的数据。标志列由 03-contracts.md 第 1.7 节的规则从原始字段重新计算。
 全部随机性来自固定种子，重复运行得到同一份数据。
 """
 
@@ -417,6 +420,9 @@ TERM_BY_GRADE = np.array(
     [[0.15, 0.35, 0.50], [0.30, 0.40, 0.30], [0.45, 0.35, 0.20], [0.60, 0.30, 0.10]]
 )
 
+GROWTH = 0.8 + 0.4 * np.arange(N_MONTHS) / (N_MONTHS - 1)  # 业务量逐月增长
+SEASONAL = np.where(MOY >= 10, 1.10, 1.0) * np.where(MOY == 2, 0.85, 1.0)  # 旺季与春节淡季
+
 PART_CATEGORIES = [
     ("FILTER", "滤清器"),
     ("BRAKE", "制动系统"),
@@ -461,8 +467,8 @@ def gen_line_b(rng):
     starts = np.cumsum(counts) - counts
     m_idx = join[d_idx] + (np.arange(len(d_idx)) - np.repeat(starts, counts))
 
-    growth = 0.8 + 0.4 * np.arange(N_MONTHS) / (N_MONTHS - 1)
-    seas = np.where(MOY >= 10, 1.10, 1.0) * np.where(MOY == 2, 0.85, 1.0)
+    growth = GROWTH
+    seas = SEASONAL
     vol = (
         SCALE[g[d_idx]]
         * dealer_factor[d_idx]
@@ -562,6 +568,367 @@ def gen_line_b(rng):
 
 
 # ------------------------------------------------------------------
+# 主线 B 稽核
+# ------------------------------------------------------------------
+N_PART_PER_CAT = 12
+N_WATCH = 18
+WATCH_CATS = ["ENGINE", "ELEC", "TIRE", "AC", "BRAKE", "BODY"]  # 关注件只从这些品类里按单价挑
+# 品类基准单价（元）与每张工单的标准用量（件/单）
+CAT_PRICE = {
+    "FILTER": 80,
+    "BRAKE": 600,
+    "ENGINE": 3500,
+    "SUSP": 900,
+    "ELEC": 1500,
+    "TIRE": 700,
+    "BODY": 1200,
+    "AC": 1100,
+    "FLUID": 150,
+    "MAINT": 100,
+}
+CAT_USAGE = {
+    "FILTER": 0.25,
+    "BRAKE": 0.12,
+    "ENGINE": 0.03,
+    "SUSP": 0.06,
+    "ELEC": 0.08,
+    "TIRE": 0.10,
+    "BODY": 0.09,
+    "AC": 0.04,
+    "FLUID": 0.35,
+    "MAINT": 0.40,
+}
+ORDERS_BY_GRADE = np.array([90.0, 60.0, 40.0, 25.0])  # 各等级经销商每月工单量级
+GRADE_RISK = np.array([0.6, 0.8, 1.0, 1.8])  # 等级越差，进入异常画像的概率越高
+PROFILE_P = {"outsource": 0.040, "fake": 0.035, "flow": 0.035, "usage": 0.035}
+VEHICLE_MODELS = ["轿车A", "轿车B", "SUV-A", "SUV-B", "MPV", "新能源A", "新能源B", "皮卡"]
+REPAIR_TYPES = np.array(["warranty", "paid", "internal"])
+REPAIR_P = np.array([0.25, 0.65, 0.10])
+REPAIR_P_FAKE = np.array([0.45, 0.50, 0.05])
+NIGHT_HOURS = np.array([20, 21, 22, 23, 0, 1, 2, 3])
+
+# 1.7 节的规则阈值，全部待业务确认
+DUP_DAYS = 30  # dup_repair_flag：同车同品类间隔不超过此天数
+BATCH_MIN = 8  # batch_create_flag：同店同日同一小时达到此张数
+OUTSOURCE_MIN_QTY = 3  # outsource_resale_flag：外采数量下限
+OUTSOURCE_SALE_RATIO = 0.5  # outsource_resale_flag：外销不低于外采的此比例
+USAGE_K = 2.0  # usage_anomaly_flag：领用不低于基准的此倍数
+USAGE_D = 5  # usage_anomaly_flag：且超出基准至少此件数
+
+
+def gen_parts(rng):
+    """配件维度。关注件取易转售品类中单价最高的一批。"""
+    n_cat = len(PART_CATEGORIES)
+    cat_codes = [c for c, _ in PART_CATEGORIES]
+    cat_names = [n for _, n in PART_CATEGORIES]
+    n_part = n_cat * N_PART_PER_CAT
+    cat_i = np.repeat(np.arange(n_cat), N_PART_PER_CAT)
+    price = np.round(
+        np.array([CAT_PRICE[c] for c in cat_codes], dtype=float)[cat_i]
+        * rng.lognormal(0, 0.4, size=n_part),
+        2,
+    )
+    per_order = np.array([CAT_USAGE[c] for c in cat_codes])[cat_i] * rng.lognormal(
+        0, 0.5, size=n_part
+    )
+    category = np.array(cat_codes)[cat_i]
+    eligible = np.flatnonzero(np.isin(category, WATCH_CATS))
+    top = eligible[np.argsort(-price[eligible], kind="stable")[:N_WATCH]]
+    is_watch = np.zeros(n_part, dtype=np.int16)
+    is_watch[top] = 1
+    part = {
+        "part_id": np.array([f"P{i + 1:04d}" for i in range(n_part)]),
+        "part_name": np.array(
+            [f"{cat_names[cat_i[i]]}配件{i % N_PART_PER_CAT + 1:02d}" for i in range(n_part)]
+        ),
+        "part_category": category,
+        "is_watchlist": is_watch,
+        "unit_price": price,
+    }
+    return part, per_order
+
+
+def gen_work_orders(rng, dealer, g, d_act, m_act, profile):
+    """维修工单。虚假工单画像的经销商在起点月之后：重复维修、用料不适配、夜间集中批量创建。"""
+    n_cat = len(PART_CATEGORIES)
+    dealer_factor = rng.lognormal(0, 0.3, size=N_DEALER)
+    fake_dm = profile["fake"][d_act, m_act]
+    lam = (
+        ORDERS_BY_GRADE[g[d_act]]
+        * dealer_factor[d_act]
+        * GROWTH[m_act]
+        * SEASONAL[m_act]
+        * np.where(fake_dm, 1.35, 1.0)
+    )
+    n_orders = rng.poisson(lam)
+    total = int(n_orders.sum())
+    dm = np.repeat(np.arange(len(d_act)), n_orders)
+    d = d_act[dm]
+    m = m_act[dm]
+    act = fake_dm[dm]
+
+    day = np.floor(rng.random(total) * DAYS_IN_MONTH[m]).astype(int)
+    hour = rng.integers(8, 18, size=total)
+    # 集中批量创建：画像经销商的部分月份，把一部分工单挪到同一个夜间时段
+    burst_dm = rng.random(len(d_act)) < 0.6
+    slot_day = np.floor(rng.random(len(d_act)) * DAYS_IN_MONTH[m_act]).astype(int)
+    slot_hour = NIGHT_HOURS[rng.integers(0, len(NIGHT_HOURS), size=len(d_act))]
+    pick = act & burst_dm[dm] & (rng.random(total) < 0.25)
+    day = np.where(pick, slot_day[dm], day)
+    hour = np.where(pick, slot_hour[dm], hour)
+    date = MONTH_START[m] + day.astype("timedelta64[D]")
+
+    pool = np.maximum(300, ORDERS_BY_GRADE[g] * dealer_factor * 18).astype(int)
+    veh = d * 100_000 + np.floor(rng.random(total) * pool[d]).astype(int)
+    cat = rng.choice(n_cat, size=total, p=PART_P)
+
+    # 按经销商与日期排序，画像经销商的一部分工单照抄前面某张工单的车辆与品类（重复维修）
+    order = np.lexsort((hour, date.astype(int), d))
+    d, m, act, date, hour, veh, cat = (a[order] for a in (d, m, act, date, hour, veh, cat))
+    start = np.searchsorted(d, np.arange(N_DEALER))[d]
+    pos = np.arange(total)
+    src = pos - rng.integers(1, 16, size=total)
+    copy = (
+        act
+        & (rng.random(total) < 0.12)
+        & (src >= start)
+        & ((date - date[np.maximum(src, 0)]).astype(int) <= DUP_DAYS)
+    )
+    veh = np.where(copy, veh[np.maximum(src, 0)], veh)
+    cat = np.where(copy, cat[np.maximum(src, 0)], cat)
+
+    # 标志按 1.7 节规则从原始字段计算
+    date_i = date.astype(int)
+    key = np.lexsort((date_i, cat, veh))
+    same = (
+        (veh[key][1:] == veh[key][:-1])
+        & (cat[key][1:] == cat[key][:-1])
+        & ((date_i[key][1:] - date_i[key][:-1]) <= DUP_DAYS)
+    )
+    dup = np.zeros(total, dtype=bool)
+    dup[key[1:]] = same
+    mismatch = rng.random(total) < np.where(act, 0.06, 0.003)
+    slot_key = (d * 1024 + (date_i - date_i.min())) * 24 + hour
+    _, inv, cnt = np.unique(slot_key, return_inverse=True, return_counts=True)
+    batch = cnt[inv] >= BATCH_MIN
+
+    r = rng.random(total)
+    cum = np.where(act[:, None], np.cumsum(REPAIR_P_FAKE), np.cumsum(REPAIR_P))
+    rt = np.minimum((r[:, None] > cum).sum(axis=1), 2)
+    price = np.array([CAT_PRICE[c] for c, _ in PART_CATEGORIES], dtype=float)
+    qty = 1 + rng.poisson(0.8, size=total)
+    bump = np.where(act, 1.4, 1.0)
+    parts_amt = np.round(price[cat] * qty * rng.lognormal(0, 0.4, size=total) * bump, 2)
+    labor_amt = np.round(rng.lognormal(np.log(350), 0.5, size=total) * bump, 2)
+
+    oid = np.empty(total, dtype=object)
+    oid[np.lexsort((hour, date_i))] = [f"W{i:08d}" for i in range(total)]
+    wo = {
+        "work_order_id": oid,
+        "dealer_id": dealer["dealer_id"][d],
+        "create_date": date,
+        "stat_month": MONTH_START[m],
+        "create_hour": hour.astype(np.int16),
+        "vehicle_id": np.array([f"V{v:09d}" for v in veh]),
+        "parts_amount": parts_amt,
+        "labor_amount": labor_amt,
+        "total_amount": np.round(parts_amt + labor_amt, 2),
+        "dup_repair_flag": dup.astype(np.int16),
+        "model_mismatch_flag": mismatch.astype(np.int16),
+        "batch_create_flag": batch.astype(np.int16),
+        "suspected_fake_flag": (dup | mismatch | batch).astype(np.int16),
+        "repair_type": REPAIR_TYPES[rt],
+        "vehicle_model": np.array(VEHICLE_MODELS)[veh % len(VEHICLE_MODELS)],
+        "part_category": np.array([c for c, _ in PART_CATEGORIES])[cat],
+    }
+    # 当月工单数，供基准用量使用
+    orders_dm = np.bincount(d * N_MONTHS + m, minlength=N_DEALER * N_MONTHS).reshape(
+        N_DEALER, N_MONTHS
+    )
+    return wo, orders_dm
+
+
+def gen_stock_and_shipment(rng, dealer, g, d_act, m_act, profile, part, per_order, orders_dm):
+    """进销存月快照与发货流向。库存守恒；发货流向与进销存的厂家采购数量守恒。"""
+    price = part["unit_price"]
+    is_watch = part["is_watchlist"].astype(bool)
+    watch_idx = np.flatnonzero(is_watch)
+    other_idx = np.flatnonzero(~is_watch)
+
+    # 每家经销商经营的配件：4 到 8 个关注件加 14 到 32 个普通件
+    lists = []
+    for _ in range(N_DEALER):
+        kw = int(rng.integers(4, 9))
+        kn = int(rng.integers(14, 33))
+        lists.append(
+            np.concatenate(
+                [
+                    rng.choice(watch_idx, kw, replace=False),
+                    rng.choice(other_idx, kn, replace=False),
+                ]
+            )
+        )
+    n_p = np.array([len(x) for x in lists])
+    p_flat = np.concatenate(lists)
+    p_off = np.cumsum(n_p) - n_p
+
+    row_of = np.repeat(np.arange(len(d_act)), n_p[d_act])
+    offs = np.arange(len(row_of)) - np.repeat(np.cumsum(n_p[d_act]) - n_p[d_act], n_p[d_act])
+    d = d_act[row_of]
+    m = m_act[row_of]
+    ser = p_off[d] + offs
+    part_i = p_flat[ser]
+    n_rows = len(row_of)
+    watch_r = is_watch[part_i]
+
+    baseline = np.round(orders_dm[d, m] * per_order[part_i], 2)
+
+    # 画像：序列级随机选择受影响的配件，起点月之后生效
+    n_ser = len(p_flat)
+    ser_pick = {k: rng.random(n_ser) for k in ("usage", "outsource", "flow")}
+    usage_mult = rng.uniform(2.5, 4.5, size=n_ser)
+    flow_p = np.where(is_watch[p_flat], 0.7, 0.4)
+
+    act_usage = profile["usage"][d, m] & (ser_pick["usage"][ser] < 0.6) & watch_r
+    act_out = profile["outsource"][d, m] & (ser_pick["outsource"][ser] < 0.5)
+    act_flow = (
+        profile["flow"][d, m] & (ser_pick["flow"][ser] < flow_p[ser]) & (rng.random(n_rows) < 0.5)
+    )
+
+    usage = rng.poisson(baseline * np.where(act_usage, usage_mult[ser], 1.0))
+    ext_normal = rng.poisson(0.005 * baseline)
+    ext_bad = OUTSOURCE_MIN_QTY + rng.poisson(baseline * rng.uniform(1, 3, size=n_rows))
+    ext = np.where(act_out, ext_bad, ext_normal)
+    sale_normal = rng.poisson(0.02 * baseline)
+    sale_bad = np.round(ext * rng.uniform(0.6, 1.0, size=n_rows)).astype(int)
+    outside = np.where(act_out, sale_bad + sale_normal, sale_normal)
+    redirect_bad = 1 + rng.poisson(baseline * rng.uniform(0.5, 1.5, size=n_rows))
+    redirect_noise = (rng.random(n_rows) < 0.004) * (1 + rng.poisson(1.0, size=n_rows))
+    redirected = np.where(act_flow, redirect_bad, redirect_noise)
+
+    # 逐月推进库存：厂家采购量补足需求与安全库存，外采先冲抵
+    opening = np.zeros(n_rows, dtype=np.int64)
+    factory = np.zeros(n_rows, dtype=np.int64)
+    closing = np.zeros(n_rows, dtype=np.int64)
+    prev_closing = np.zeros(n_ser, dtype=np.int64)
+    first_m = np.full(N_DEALER, N_MONTHS)
+    np.minimum.at(first_m, d_act, m_act)
+    for t in range(N_MONTHS):
+        idx = np.flatnonzero(m == t)
+        first = t == first_m[d[idx]]
+        op = np.where(first, np.round(baseline[idx] * 1.5), prev_closing[ser[idx]]).astype(np.int64)
+        demand = usage[idx] + outside[idx]
+        target = np.ceil(baseline[idx]).astype(np.int64)
+        need = np.maximum(0, demand + target - op - ext[idx])
+        fac = need + redirected[idx]
+        clo = op + fac + ext[idx] - redirected[idx] - demand
+        opening[idx], factory[idx], closing[idx] = op, fac, clo
+        prev_closing[ser[idx]] = clo
+
+    p = price[part_i]
+    fac_amt = np.round(factory * p, 2)
+    ext_amt = np.round(ext * p * 0.85, 2)
+    stock = {
+        "dealer_id": dealer["dealer_id"][d],
+        "part_id": part["part_id"][part_i],
+        "stat_month": MONTH_START[m],
+        "opening_qty": opening,
+        "factory_purchase_qty": factory,
+        "external_purchase_qty": ext.astype(np.int64),
+        "redirected_qty": redirected.astype(np.int64),
+        "repair_usage_qty": usage.astype(np.int64),
+        "outside_sale_qty": outside.astype(np.int64),
+        "closing_qty": closing,
+        "purchase_amount": np.round(fac_amt + ext_amt, 2),
+        "external_purchase_amount": ext_amt,
+        "repair_usage_amount": np.round(usage * p, 2),
+        "outside_sale_amount": np.round(outside * p * 1.10, 2),
+        "baseline_usage_qty": baseline,
+        "outsource_resale_flag": (
+            (ext >= OUTSOURCE_MIN_QTY) & (outside >= OUTSOURCE_SALE_RATIO * ext)
+        ).astype(np.int16),
+        "usage_anomaly_flag": (
+            (usage >= USAGE_K * baseline) & (usage - baseline >= USAGE_D)
+        ).astype(np.int16),
+        "part_category": part["part_category"][part_i],
+        "is_watchlist": part["is_watchlist"][part_i],
+    }
+
+    # 发货流向：每行厂家采购拆成「正常」与「流向他处」两张发货单
+    region_idx = np.array([REGIONS.index(x) for x in dealer["org_region"]])
+    own = region_idx[d]
+    segs = []
+    for abnormal in (False, True):
+        qty = redirected if abnormal else factory - redirected
+        sel = np.flatnonzero(qty > 0)
+        n = len(sel)
+        if abnormal:
+            unreg = rng.random(n) < 0.45
+            cross = (~unreg) | (rng.random(n) < 0.6)
+            dest_idx = np.where(cross, (own[sel] + 1 + rng.integers(0, 5, size=n)) % 6, own[sel])
+            dest_type = np.where(unreg, "unregistered", "other_dealer")
+        else:
+            sub = rng.random(n) < 0.12
+            dest_idx = own[sel]
+            dest_type = np.where(sub, "sub_outlet", "dealer")
+        segs.append((sel, qty[sel], dest_idx, dest_type))
+    sel = np.concatenate([s[0] for s in segs])
+    q = np.concatenate([s[1] for s in segs])
+    dest_idx = np.concatenate([s[2] for s in segs])
+    dest_type = np.concatenate([s[3] for s in segs])
+    cross_flag = dest_idx != own[sel]
+    abn = cross_flag | (dest_type == "unregistered")
+    sm = m[sel]
+    ship_date = MONTH_START[sm] + np.floor(rng.random(len(sel)) * DAYS_IN_MONTH[sm]).astype(
+        int
+    ).astype("timedelta64[D]")
+    sid = np.empty(len(sel), dtype=object)
+    sid[np.argsort(ship_date, kind="stable")] = [f"S{i:08d}" for i in range(len(sel))]
+    ship = {
+        "ship_id": sid,
+        "dealer_id": dealer["dealer_id"][d[sel]],
+        "part_id": part["part_id"][part_i[sel]],
+        "ship_date": ship_date,
+        "stat_month": MONTH_START[sm],
+        "ship_qty": q.astype(np.int64),
+        "ship_amount": np.round(q * p[sel], 2),
+        "cross_region_flag": cross_flag.astype(np.int16),
+        "abnormal_flow_flag": abn.astype(np.int16),
+        "dest_type": dest_type,
+        "dest_region": np.array(REGIONS)[dest_idx],
+        "part_category": part["part_category"][part_i[sel]],
+        "is_watchlist": part["is_watchlist"][part_i[sel]],
+    }
+    return stock, ship
+
+
+def gen_parts_audit(rng, dealer, dsnap):
+    log("主线 B 稽核：配件、工单、进销存、发货流向")
+    part, per_order = gen_parts(rng)
+    g = np.array([GRADES.index(x) for x in dealer["dealer_grade"]])
+    d_act = np.array([int(x[1:]) for x in dsnap["dealer_id"]])
+    m_act = month_idx(dsnap["stat_month"])
+
+    # 异常画像：经销商等级越差概率越高；起点月之后生效，保证有「出现异常之前」的对照
+    first_m = np.full(N_DEALER, N_MONTHS)
+    np.minimum.at(first_m, d_act, m_act)
+    profile = {}
+    for k, base_p in PROFILE_P.items():
+        has = rng.random(N_DEALER) < base_p * GRADE_RISK[g]
+        onset = np.maximum(first_m, rng.integers(3, 15, size=N_DEALER))
+        profile[k] = has[:, None] & (np.arange(N_MONTHS)[None, :] >= onset[:, None])
+        log(f"  画像 {k}: {int(has.sum())} 家经销商")
+
+    wo, orders_dm = gen_work_orders(rng, dealer, g, d_act, m_act, profile)
+    stock, ship = gen_stock_and_shipment(
+        rng, dealer, g, d_act, m_act, profile, part, per_order, orders_dm
+    )
+    n_wo, n_sm, n_sh = len(wo["work_order_id"]), len(stock["dealer_id"]), len(ship["ship_id"])
+    log(f"  工单 {n_wo}，进销存 {n_sm}，发货 {n_sh}")
+    return part, stock, wo, ship
+
+
+# ------------------------------------------------------------------
 # 写库
 # ------------------------------------------------------------------
 def to_py(arr):
@@ -590,6 +957,8 @@ def main():
     rng = np.random.default_rng(SEED)
     cust, app, loan, snap = gen_line_a(rng)
     dealer, dsnap, ar = gen_line_b(rng)
+    # 稽核部分用独立随机流，不影响上面两条线的数据
+    part, stock, wo, ship = gen_parts_audit(np.random.default_rng([SEED, 2]), dealer, dsnap)
 
     # 快照里的可空列：首个 MOB 行为空
     hp = snap["has_prev"]
@@ -640,6 +1009,7 @@ def main():
         conn.execute(
             "TRUNCATE af_fct_loan_snapshot, af_fct_disbursement, af_fct_application,"
             " af_dim_customer, pc_fct_ar_snapshot, pc_fct_dealer_snapshot,"
+            " pc_fct_part_stock_move, pc_fct_work_order, pc_fct_shipment, pc_dim_part,"
             " pc_dim_part_category, pc_dim_dealer"
         )
         copy_table(
@@ -745,6 +1115,81 @@ def main():
             ],
             ar,
         )
+        copy_table(
+            conn,
+            "pc_dim_part",
+            ["part_id", "part_name", "part_category", "is_watchlist", "unit_price"],
+            part,
+        )
+        copy_table(
+            conn,
+            "pc_fct_part_stock_move",
+            [
+                "dealer_id",
+                "part_id",
+                "stat_month",
+                "opening_qty",
+                "factory_purchase_qty",
+                "external_purchase_qty",
+                "redirected_qty",
+                "repair_usage_qty",
+                "outside_sale_qty",
+                "closing_qty",
+                "purchase_amount",
+                "external_purchase_amount",
+                "repair_usage_amount",
+                "outside_sale_amount",
+                "baseline_usage_qty",
+                "outsource_resale_flag",
+                "usage_anomaly_flag",
+                "part_category",
+                "is_watchlist",
+            ],
+            stock,
+        )
+        copy_table(
+            conn,
+            "pc_fct_work_order",
+            [
+                "work_order_id",
+                "dealer_id",
+                "create_date",
+                "stat_month",
+                "create_hour",
+                "vehicle_id",
+                "parts_amount",
+                "labor_amount",
+                "total_amount",
+                "dup_repair_flag",
+                "model_mismatch_flag",
+                "batch_create_flag",
+                "suspected_fake_flag",
+                "repair_type",
+                "vehicle_model",
+                "part_category",
+            ],
+            wo,
+        )
+        copy_table(
+            conn,
+            "pc_fct_shipment",
+            [
+                "ship_id",
+                "dealer_id",
+                "part_id",
+                "ship_date",
+                "stat_month",
+                "ship_qty",
+                "ship_amount",
+                "cross_region_flag",
+                "abnormal_flow_flag",
+                "dest_type",
+                "dest_region",
+                "part_category",
+                "is_watchlist",
+            ],
+            ship,
+        )
         conn.commit()
         conn.autocommit = True
         for t in [
@@ -756,6 +1201,10 @@ def main():
             "pc_dim_part_category",
             "pc_fct_dealer_snapshot",
             "pc_fct_ar_snapshot",
+            "pc_dim_part",
+            "pc_fct_part_stock_move",
+            "pc_fct_work_order",
+            "pc_fct_shipment",
         ]:
             conn.execute(f"ANALYZE {t}")
     log(f"全部完成，总耗时 {time.time() - t0:.1f}s")
