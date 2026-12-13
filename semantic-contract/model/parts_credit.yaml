@@ -189,6 +189,7 @@ measures:
     owner: 备件额度管理口径负责人
     time_semantics: point_in_time
     time_dimension: stat_month
+    time_grain: month
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom]
@@ -206,6 +207,7 @@ measures:
     owner: 备件额度管理口径负责人
     time_semantics: point_in_time
     time_dimension: stat_month
+    time_grain: month
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom]
@@ -222,6 +224,7 @@ measures:
     owner: 备件应收风控口径负责人
     time_semantics: point_in_time
     time_dimension: stat_month
+    time_grain: month
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom]
@@ -242,6 +245,7 @@ measures:
     owner: 备件应收风控口径负责人
     time_semantics: point_in_time
     time_dimension: stat_month
+    time_grain: month
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom]
@@ -262,6 +266,7 @@ measures:
     owner: 备件应收风控口径负责人
     time_semantics: point_in_time
     time_dimension: stat_month
+    time_grain: month
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom]
@@ -280,6 +285,7 @@ measures:
     owner: 备件应收风控口径负责人
     time_semantics: period
     time_dimension: stat_month
+    time_grain: month
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom, pop]
@@ -299,6 +305,7 @@ measures:
     owner: 备件应收风控口径负责人
     time_semantics: point_in_time
     time_dimension: stat_month
+    time_grain: month
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom]
@@ -316,6 +323,7 @@ measures:
     owner: 备件稽核口径负责人
     time_semantics: period
     time_dimension: stat_month
+    time_grain: month
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom, pop]
@@ -335,6 +343,7 @@ measures:
     owner: 备件稽核口径负责人
     time_semantics: period
     time_dimension: stat_month
+    time_grain: month
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom, pop]
@@ -358,6 +367,7 @@ measures:
     owner: 备件稽核口径负责人
     time_semantics: period
     time_dimension: stat_month
+    time_grain: month
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom, pop]
@@ -379,6 +389,7 @@ measures:
     owner: 备件稽核口径负责人
     time_semantics: period
     time_dimension: stat_month
+    time_grain: month
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom, pop]
@@ -397,6 +408,7 @@ measures:
     owner: 备件稽核口径负责人
     time_semantics: period
     time_dimension: create_date
+    time_grain: day
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom, pop]
@@ -416,6 +428,7 @@ measures:
     owner: 备件稽核口径负责人
     time_semantics: period
     time_dimension: create_date
+    time_grain: day
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom, pop]
@@ -436,6 +449,7 @@ measures:
     owner: 备件稽核口径负责人
     time_semantics: period
     time_dimension: ship_date
+    time_grain: day
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom, pop]
@@ -456,6 +470,7 @@ measures:
     owner: 备件稽核口径负责人
     time_semantics: period
     time_dimension: ship_date
+    time_grain: day
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom, pop]

@@ -40,10 +40,10 @@
 | 任务 | 依据与可改范围 | 具体产物 | 完成证据 | 状态 |
 |---|---|---|---|---|
 | T05 类型化合同 | 03 第一章，指标内容按 **1.4 登记表**逐条落实。可改：`semantic-contract/model/`、`src/askdata/contract/` | 1.4 中的 29 个指标与 8 个内部主体计数度量；度量只用 1.2 的封闭类型，合同中无 SQL 公式字符串；关联至多一跳；跨线同名按 1.4 的成对表登记 | 合同加载后输出的成员清单；每个度量的 `owner`、`time_semantics`、`subject_count_measure` 非空的检查脚本输出；无 SQL 公式字符串与无跨线引用的检查输出 | 完成（见 05 AC-R2-01 至 05；描述与 owner 签字见 Q16） |
-| T06 意图模型与校验 | 03 第二、三章。可改：`src/askdata/intent/` | Pydantic 意图模型；V01-V09 校验；V04 的三条时间语义子规则 | 对每条校验规则各跑一个正例一个反例，输出实际校验结果 | 待实施 |
-| T07 时间解析器 | 03 第 2.5 节，日历配置按 **1.6 节**。可改：`src/askdata/intent/timeres.py` | 纯函数解析器，支持公司财年与自然月/周/季；区间平移供 yoy/mom/pop 使用 | 单元测试覆盖「上个月」「近 30 天」「本季度」「上上周」「年初至今」，固定 `as_of` 可重复 | 待实施 |
-| T08 编译与执行 | 03 第 4.2 节。可改：`src/askdata/compile/` | `compile()` 纯函数；ratio 展开分量；sqlglot 渲染与越界检查；只读执行；post_compute 中的 Decimal 相除与增长率 | 手写 5 份意图（含一份 vintage、一份时点快照），输出各自的编译计划、展开 SQL 与结果；与人工写的对照 SQL 结果逐一比对 | 待实施 |
-| T09 结果校验 | 01 场景 S10、03 第 2.6 节。可改：`src/askdata/answer/checks.py` | 空结果、截断（含补发计数查询）、数据截至时间、对比期无数据、Decimal 解析 | 构造五种情况各跑一次，输出实际的校验结论 | 待实施 |
+| T06 意图模型与校验 | 03 第二、三章。可改：`src/askdata/intent/`、`src/askdata/contract/index.py` | Pydantic 意图模型与决定；V01-V10 校验；V04 的三条时间语义子规则与粒度规则 | 对每条校验规则各跑一个正例一个反例，输出实际校验结果 | 待验收 |
+| T07 时间解析器 | 03 第 2.5 节，日历配置按 **1.6 节**。可改：`src/askdata/intent/timeres.py`、`tests/` | 纯函数解析器，支持公司财年与自然月/周/季；区间平移供 yoy/mom/pop 使用 | 单元测试覆盖「上个月」「近 30 天」「本季度」「上上周」「年初至今」，固定 `as_of` 可重复 | 待验收 |
+| T08 编译与执行 | 03 第 4.2 节。可改：`src/askdata/compile/`、`src/askdata/security/context.py`（仅数据结构） | `compile_query()` 纯函数；ratio 展开分量；sqlglot 渲染与越界检查；只读执行；post_compute 中的 Decimal 相除与增长率 | 手写 5 份意图（含一份 vintage、一份时点快照），输出各自的编译计划、展开 SQL 与结果；与人工写的对照 SQL 结果逐一比对 | 待验收 |
+| T09 结果校验 | 01 场景 S10、03 第 2.6 节。可改：`src/askdata/answer/checks.py` | 空结果、截断（含补发计数查询）、数据截至时间、对比期无数据、Decimal 解析 | 构造五种情况各跑一次，输出实际的校验结论 | 待验收 |
 
 ### 第 3 轮 术语理解与规则解析
 

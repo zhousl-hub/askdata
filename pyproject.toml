@@ -15,6 +15,7 @@ dependencies = [
     "psycopg[binary,pool]>=3.2",
     "structlog>=24.4",
     "pyyaml>=6.0.4",
+    "sqlglot>=30.40.0",
 ]
 
 [dependency-groups]
@@ -75,7 +76,9 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # 一次性数据生成脚本：允许打印进度，SQL 语句中的表名来自脚本内的常量
 "jobs/*.py" = ["T201", "S608", "PERF401"]
-"tests/*.py" = ["S101"]
+# 相对时间词的字段名叫 token，会被误判为密码
+"tests/*.py" = ["S101", "S106"]
+"src/askdata/intent/timeres.py" = ["S105"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -97,4 +100,5 @@ warn_required_dynamic_aliases = true
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
 addopts = "-ra --strict-markers --strict-config"

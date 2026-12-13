@@ -36,8 +36,10 @@ RelativeToken = Literal[
     "yesterday",
     "this_week",
     "last_week",
+    "week_before_last",
     "this_month",
     "last_month",
+    "month_before_last",
     "this_quarter",
     "last_quarter",
     "this_year",
@@ -123,6 +125,9 @@ class Measure(Strict):
     owner: NonBlank
     time_semantics: TimeSemantics
     time_dimension: Identifier
+    # 时间列的最细粒度。月快照表的时间列只有月初一个值，按日分组没有意义，
+    # 时点类度量按比它粗的粒度分组还会把多个月末余额相加
+    time_grain: Literal["day", "month"]
     default_time: DefaultTime
     max_range_days: int = Field(gt=0, le=3660)
     compare: tuple[CompareKind, ...] = ()

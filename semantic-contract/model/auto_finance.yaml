@@ -187,6 +187,7 @@ measures:
     owner: 汽车金融授信审批口径负责人
     time_semantics: period
     time_dimension: apply_date
+    time_grain: day
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom, pop]
@@ -205,6 +206,7 @@ measures:
     owner: 汽车金融授信审批口径负责人
     time_semantics: period
     time_dimension: apply_date
+    time_grain: day
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom, pop]
@@ -222,6 +224,7 @@ measures:
     owner: 汽车金融放款运营口径负责人
     time_semantics: period
     time_dimension: disburse_date
+    time_grain: day
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom, pop]
@@ -238,6 +241,7 @@ measures:
     owner: 汽车金融放款运营口径负责人
     time_semantics: period
     time_dimension: disburse_date
+    time_grain: day
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom, pop]
@@ -254,6 +258,7 @@ measures:
     owner: 汽车金融放款运营口径负责人
     time_semantics: period
     time_dimension: disburse_date
+    time_grain: day
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom, pop]
@@ -270,6 +275,7 @@ measures:
     owner: 汽车金融贷后资产质量口径负责人
     time_semantics: point_in_time
     time_dimension: stat_month
+    time_grain: month
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom]
@@ -290,6 +296,7 @@ measures:
     owner: 汽车金融贷后资产质量口径负责人
     time_semantics: point_in_time
     time_dimension: stat_month
+    time_grain: month
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom]
@@ -313,6 +320,7 @@ measures:
     owner: 汽车金融贷后资产质量口径负责人
     time_semantics: period
     time_dimension: disburse_date
+    time_grain: day
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom, pop]
@@ -333,6 +341,7 @@ measures:
     owner: 汽车金融贷后资产质量口径负责人
     time_semantics: point_in_time
     time_dimension: stat_month
+    time_grain: month
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom]
@@ -355,6 +364,7 @@ measures:
     owner: 汽车金融贷后资产质量口径负责人
     time_semantics: point_in_time
     time_dimension: stat_month
+    time_grain: month
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom]
@@ -382,6 +392,7 @@ measures:
     owner: 汽车金融贷后资产质量口径负责人
     time_semantics: point_in_time
     time_dimension: stat_month
+    time_grain: month
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom]
@@ -402,6 +413,7 @@ measures:
     owner: 汽车金融贷后资产质量口径负责人
     time_semantics: cohort
     time_dimension: cohort_month
+    time_grain: month
     default_time: { token: last_n_months, n: 12 }
     max_range_days: 1100
     cohort_dimension: { cohort: cohort_month, age: mob }
@@ -419,6 +431,7 @@ measures:
     owner: 汽车金融贷后资产质量口径负责人
     time_semantics: point_in_time
     time_dimension: stat_month
+    time_grain: month
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom]
@@ -439,6 +452,7 @@ measures:
     owner: 汽车金融贷后资产质量口径负责人
     time_semantics: point_in_time
     time_dimension: stat_month
+    time_grain: month
     default_time: { token: last_month }
     max_range_days: 400
     compare: [yoy, mom]
