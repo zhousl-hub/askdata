@@ -167,7 +167,10 @@ class Flow:
     async def map(self, state: TurnState) -> Update:
         previous = state.get("previous")
         cs = await self._d.mapper.map_question(
-            state["question"], self._security(state), previous.line if previous else None
+            state["question"],
+            self._security(state),
+            previous.line if previous else None,
+            tuple(previous.intent.metrics) if previous else (),
         )
         return {"cs": cs}
 

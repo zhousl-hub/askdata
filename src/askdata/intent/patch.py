@@ -100,7 +100,7 @@ def apply_patch(base: QueryIntent, ops: list[PatchOp]) -> QueryIntent:
                         raise PatchError("limit 不能删除，只能 replace")
                     limit = value
     try:
-        return QueryIntent(
+        out = QueryIntent(
             line=base.line,
             metrics=metrics,
             dimensions=dimensions,
@@ -112,3 +112,11 @@ def apply_patch(base: QueryIntent, ops: list[PatchOp]) -> QueryIntent:
         )
     except ValidationError as exc:
         raise PatchError(f"补丁应用后意图不合法：{exc.errors()[0]['msg']}") from exc
+    if out == base:
+        # 追问的说法在候选里找不到对应成员时，模型容易给出空操作：
+        # 系统会原样返回上一轮的数字，用户却以为已经改成了新的
+        raise PatchError(
+            "补丁没有改变上一轮意图：追问提到的内容在候选成员里找不到对应项时，"
+            "请 refuse 或 clarify，不要给空操作"
+        )
+    return out

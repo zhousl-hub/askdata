@@ -265,7 +265,7 @@ measures:
     type: count
     table: af_fct_disbursement
     component: { agg: count }
-    aliases: [放款笔数, 放款件数, 放款量]
+    aliases: [放款笔数, 放款件数, 放款量, 放款了多少笔, 放款多少笔]
     owner: 汽车金融放款运营口径负责人
     time_semantics: period
     time_dimension: disburse_date
@@ -353,7 +353,7 @@ measures:
       column: outstanding_balance
       filters: [{ column: overdue_stage_level, op: ">=", value: 1 }]
     denominator: { agg: sum, column: outstanding_balance }
-    aliases: [M1+逾期率, 早期逾期率, 逾期率]
+    aliases: [M1+逾期率, M1+, 早期逾期率, 逾期率]
     owner: 汽车金融贷后资产质量口径负责人
     time_semantics: point_in_time
     time_dimension: stat_month
@@ -377,7 +377,7 @@ measures:
       column: outstanding_balance
       filters: [{ column: overdue_stage_level, op: ">=", value: 3 }]
     denominator: { agg: sum, column: outstanding_balance }
-    aliases: [M3+逾期率, M3+不良率, 逾期率, 不良率]
+    aliases: [M3+逾期率, M3+不良率, M3+, 逾期率, 不良率]
     owner: 汽车金融贷后资产质量口径负责人
     time_semantics: point_in_time
     time_dimension: stat_month

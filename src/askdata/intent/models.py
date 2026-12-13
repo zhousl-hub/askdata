@@ -10,7 +10,7 @@
 from datetime import date
 from typing import Annotated, Literal, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 from askdata.contract.models import (
     BusinessLine,
@@ -67,13 +67,22 @@ class Order(Strict):
     direction: Literal["asc", "desc"]
 
 
+def _null_as_empty(value: object) -> object:
+    """模型用 null 表示「没有」：维度与过滤的 Schema 明确允许 null，这里统一成空列表。"""
+    return [] if value is None else value
+
+
 class QueryIntent(Strict):
     line: BusinessLine
     metrics: list[Identifier] = Field(min_length=1, max_length=3)
-    dimensions: list[Identifier] = Field(default_factory=list, max_length=2)
+    dimensions: Annotated[list[Identifier], BeforeValidator(_null_as_empty)] = Field(
+        default_factory=list, max_length=2
+    )
     # 为空时由代码填入度量的 default_time
     time: TimeSpec | None = None
-    filters: list[Filter] = Field(default_factory=list, max_length=5)
+    filters: Annotated[list[Filter], BeforeValidator(_null_as_empty)] = Field(
+        default_factory=list, max_length=5
+    )
     compare: CompareKind | None = None
     order: Order | None = None
     limit: int = Field(default=100, ge=1, le=100)

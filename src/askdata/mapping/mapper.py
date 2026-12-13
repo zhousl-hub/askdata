@@ -136,6 +136,7 @@ class Mapper:
         question: str,
         security: SecurityContext,
         previous_line: BusinessLine | None = None,
+        context_metrics: tuple[str, ...] = (),
     ) -> CandidateSet:
         timings: dict[str, float] = {}
         text = normalize(question)
@@ -176,7 +177,10 @@ class Mapper:
         members, values = self._restrict(members, values, decision.line)
         metrics, dims, truncated = self._split(members)
         members_before_cap = len(members)
-        ambiguities = self._ambiguities(terms, metrics, values, decision, text, cues)
+        # 指标的事实表上够不着的维度，其取值既不构成歧义，也不交给模型去选
+        tables = self._tables(metrics, decision.line, context_metrics)
+        values = [v for v in values if self._reachable(v.line, v.dimension, tables)]
+        ambiguities = self._ambiguities(terms, metrics, values, decision, text, cues, tables)
         timings["score"] = _ms(t)
         timings["total"] = sum(v for k, v in timings.items() if k != "total")
 
@@ -465,6 +469,7 @@ class Mapper:
         decision: LineDecision,
         text: str,
         cues: list[LineCue],
+        tables: set[str],
     ) -> list[Ambiguity]:
         out: list[Ambiguity] = []
         named = sorted({c.line for c in cues})
@@ -473,10 +478,25 @@ class Mapper:
         elif decision.line is None:
             out += self._cross_line(terms, decision)
         else:
-            out += self._same_line(terms, decision.line, metrics, values)
+            out += self._same_line(terms, decision.line, metrics, values, tables)
         if negation_count(text) > 1:
             out.append(Ambiguity("multi_negation", "否定", ()))
         return out
+
+    def _tables(
+        self,
+        metrics: list[Candidate],
+        line: BusinessLine | None,
+        context_metrics: tuple[str, ...],
+    ) -> set[str]:
+        """本次查询可能用到的事实表：候选指标的表，加上追问时沿用的上一轮指标的表。"""
+        names = (*(c.name for c in metrics if line is None or c.line == line), *context_metrics)
+        return {self._index.measures[n].table for n in names if n in self._index.measures}
+
+    def _reachable(self, line: BusinessLine, dimension: str, tables: set[str]) -> bool:
+        """维度在任一候选指标的事实表上可达；没有指标可参照时不限制。"""
+        dim = self._index.dimensions.get((line, dimension))
+        return not tables or dim is None or any(t in dim.columns for t in tables)
 
     def _cross_line(self, terms: list[_Term], decision: LineDecision) -> list[Ambiguity]:
         multi = [t for t in terms if t.exact and len(t.lines) > 1]
@@ -501,6 +521,7 @@ class Mapper:
         line: BusinessLine,
         metrics: list[Candidate],
         values: list[ValueCandidate],
+        tables: set[str],
     ) -> list[Ambiguity]:
         out: list[Ambiguity] = []
         for t in terms:
@@ -519,7 +540,9 @@ class Mapper:
                 dict.fromkeys(
                     _qualified(e.member)
                     for e in t.entries
-                    if e.via == "value" and e.member.line == line
+                    if e.via == "value"
+                    and e.member.line == line
+                    and self._reachable(line, e.member.name, tables)
                 )
             )
             if len(dims) > 1:

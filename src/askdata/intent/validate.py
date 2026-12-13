@@ -292,7 +292,25 @@ def check_time_semantics(
         pair = cohort_measures[0].cohort_dimension
         if pair is None:
             raise RuntimeError("cohort 类度量缺少 cohort_dimension，合同检查 C03 应已拦截")
-        present = set(intent.dimensions) | {f.member for f in intent.filters}
+        # 队列类指标的分组轴固定是队列与账龄。同一维度既在过滤里又被当成分组（「除快易车以外渠道的
+        # vintage」），用户要的是限定范围，分组去掉，过滤条件保留
+        filtered = {f.member for f in intent.filters}
+        axes = {pair.cohort, pair.age}
+        stray = [d for d in intent.dimensions if d not in axes and d in filtered]
+        if stray:
+            intent = intent.model_copy(
+                update={"dimensions": [d for d in intent.dimensions if d not in stray]}
+            )
+            out.append(
+                _viol(
+                    "V04",
+                    Action.FIXED,
+                    "队列类指标不能再叠加分组，已有过滤条件的维度不作分组：" + "、".join(stray),
+                    *stray,
+                    code="cohort_filter_dim_dropped",
+                )
+            )
+        present = set(intent.dimensions) | filtered
         missing = [name for name in (pair.cohort, pair.age) if name not in present]
         if missing:
             if len(intent.dimensions) + len(missing) > MAX_DIMENSIONS:
@@ -362,6 +380,15 @@ def _check_filter(
     resolved: list[str] = []
     for raw in flt.values:
         value = canonical_value(dim, raw, resolver)
+        if value is None and dim.value_labels:
+            # 取值是合同里登记的有限集合：把可选值告诉模型，交回重生成
+            labels = "、".join(dim.value_labels.values())
+            return flt, _viol(
+                "V07",
+                Action.REGENERATE,
+                f"维度 {dim.title} 里没有「{raw}」，可选值：{labels}",
+                name,
+            )
         if value is None:
             return flt, _viol(
                 "V07",

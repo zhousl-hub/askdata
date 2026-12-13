@@ -13,7 +13,11 @@ cases:
     answer: {line: parts_credit, metrics: [outsource_resale_amount]}
   - id: pa-04
     q: 各品类关注件的用量偏离度
-    answer: {line: parts_credit, metrics: [watchlist_usage_deviation], dimensions: [part_category]}
+    answer:
+      line: parts_credit
+      metrics: [watchlist_usage_deviation]
+      dimensions: [part_category]
+      filters: [{member: is_watchlist, values: ["1"]}]
   - id: pa-05
     q: 上个月关注件用量异常的经销商有多少家
     answer: {line: parts_credit, metrics: [watchlist_anomaly_dealer_count]}

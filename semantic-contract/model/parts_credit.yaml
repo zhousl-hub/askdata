@@ -400,7 +400,7 @@ measures:
       filters:
         - { column: is_watchlist, op: "=", value: 1 }
         - { column: usage_anomaly_flag, op: "=", value: 1 }
-    aliases: [关注件用量异常经销商数, 用量异常经销商数, 关注件异常经销商数]
+    aliases: [关注件用量异常经销商数, 用量异常经销商数, 关注件异常经销商数, 关注件用量异常的经销商, 用量异常的经销商]
     owner: 备件稽核口径负责人
     time_semantics: period
     time_dimension: stat_month

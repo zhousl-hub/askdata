@@ -17,7 +17,7 @@ from askdata.mapping.candidates import Ambiguity, CandidateSet, ValueCandidate
 from askdata.parsing.schema import MODEL_REFUSE_REASONS, SchemaScope
 
 # 提示词版本，任何措辞改动都要升版本，留痕里记录
-PROMPT_VERSION = "v1"
+PROMPT_VERSION = "v2"
 
 _WEEKDAY = "一二三四五六日"
 _SEMANTICS = {
@@ -31,7 +31,7 @@ REFUSE_HELP = {
     "needs_attribution": "要求归因、找根因（为什么涨、为什么跌）",
     "needs_forecast": "要求预测未来",
     "model_performance_eval": "要求评估评分卡或策略的效果",
-    "detail_export": "要求客户、借据、经销商级别的明细或名单",
+    "detail_export": "要求客户、借据、经销商级别的明细或名单（问「有多少家、多少笔」是计数，不是名单）",
     "out_of_scope": "与风控数据查询无关，或其他超出范围的请求",
 }
 _AMBIGUITY_HELP = {
@@ -51,12 +51,18 @@ _SYSTEM = """你是风控数据查询的意图解析器。把用户的问题翻�
    answer 时只填 intent，clarify 时只填 clarification，refuse 时只填 refuse_reason，其余字段填 null。
 4. 用户没有说时间时 time 填 null，由系统按指标的默认时间补全。用户说了时间就必须填。
 5. 相对时间一律用相对词（token），不要自己推算成绝对日期；只有用户明确给出具体日期、月份或年份时才用绝对日期。
-   「上上周」用 week_before_last，「上上月」用 month_before_last，「近 N 天」用 last_n_days 并填 n。
+   「上上周」用 week_before_last，「上上月」用 month_before_last，「近 N 天」用 last_n_days 并填 n（n 必填，不超过 366），
+   「近 N 个月」用 last_n_months 并填 n，「近 N 年」换算成 last_n_months（n 等于 12N，最多 36）。
 6. 取值过滤用候选里给出的规范值，不用用户原话。「除了、不含、排除」用 notEquals。
-7. 同比、环比、环期只在用户明确要求时填 compare，并且只能用该指标登记过的对比。
+   dimensions 只放用户要求分组的维度（「按…」「各…」「每…」）；只用来限定范围的维度（「快易车渠道的」「A 级的」）
+   只放 filters，不要同时放进 dimensions，除非用户同时要求按它分组。排除某个取值（「除快易车以外的渠道」）
+   也是限定范围，只放 filters。
+7. 同比、环比、环期只在用户明确要求时填 compare。用户要求了就一定要填，不要因为担心该指标不支持而省略或
+   改成别的对比，是否支持由系统校验后答复用户。
 8. 用户没有要求排序时 order 填 null，limit 填 100。要求「前 N 个、最高、最低」时填 order 与 limit。
 9. 只有在歧义标记里列出的词确实无法由问题上下文确定时才 clarify。clarify 的选项必须覆盖该歧义的全部候选，
    options 取候选的标题，option_members 取对应的名字，两者一一对应。
+   不要用 clarify 询问时间范围：用户没说时间时 time 填 null，由系统按指标的默认时间补全。
 10. refuse_reason 的含义：
 """ + "\n".join(f"   - {k}：{REFUSE_HELP[k]}" for k in MODEL_REFUSE_REASONS)
 

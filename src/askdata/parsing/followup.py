@@ -39,7 +39,7 @@ from askdata.parsing.schema import (
     strictify,
 )
 
-FOLLOW_UP_PROMPT_VERSION = "followup-v1"
+FOLLOW_UP_PROMPT_VERSION = "followup-v2"
 
 _SYSTEM = """你是风控数据查询的追问解析器。用户正在基于上一轮已解析的查询继续提问，你把这句追问翻译成一个严格 JSON，只做翻译，不回答问题。
 
@@ -55,6 +55,7 @@ _SYSTEM = """你是风控数据查询的追问解析器。用户正在基于上�
    - 加维度（「按某某拆一下」）：path=dimensions，op=add，member=维度；换分组维度用 replace；去掉用 remove。
    - 换取值（「那华南呢」）：path=filters，op=replace，filter={member=维度, op=equals, values=[规范值]}；
      新增条件用 add；去掉某个维度上的条件用 remove，member=维度。
+     只看某个取值是改 filters，不要同时往 dimensions 里加这个维度，除非用户明确要按它拆分。
    - 换时间（「上个月呢」「去年同期」）：path=time，op=replace，time=新的时间；相对时间用 token，不要自己推算日期。
    - 同比、环比、「去年同期」「上期」：这是对比，不是换时间。path=compare，op=replace，compare=yoy、mom 或 pop，
      时间沿用上一轮不动；去掉对比用 remove。

@@ -148,6 +148,9 @@ def build_schema(scope: SchemaScope) -> dict[str, Any]:
         defs["Filter"]["properties"]["member"] = enum_of(scope.dimensions)
     else:
         intent["filters"]["maxItems"] = 0
+    # 没有维度、没有过滤时，模型倾向于填 null 而不是空数组：明确允许，由 QueryIntent 统一成空列表
+    for key in ("dimensions", "filters"):
+        intent[key] = {"anyOf": [intent[key], {"type": "null"}]}
     defs["Order"]["properties"]["member"] = enum_of(members)
 
     clarification = defs["Clarification"]["properties"]
