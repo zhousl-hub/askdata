@@ -387,6 +387,7 @@ measures:
     compare: [yoy, mom]
     subject_count_measure: subject_count__af_fct_loan_snapshot
     ambiguous_with: [m1_plus_overdue_rate, npl_90_rate]
+    cohort_variant: vintage_m3_rate
     cross_line_homonym: [逾期率, 不良率]
 
   m0_m1_migration_rate:

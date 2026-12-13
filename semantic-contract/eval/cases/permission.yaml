@@ -70,3 +70,11 @@ cases:
       line: auto_finance
       metrics: [disbursement_amount]
       filters: [{member: channel_sp, values: [SP-快易车]}]
+  - id: pm-17
+    user: u_region_east_south
+    q: 我辖区经销商的应收账款余额
+    answer: {line: parts_credit, metrics: [ar_balance]}
+  - id: pm-18
+    user: u_region_east_south
+    q: 辖区各经销商的应收账款余额
+    refuse: detail_export

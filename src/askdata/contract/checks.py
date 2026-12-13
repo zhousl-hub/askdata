@@ -141,6 +141,8 @@ def check_time_semantics(contract: Contract) -> list[Issue]:
             if m.time_semantics == "cohort":
                 if m.compare:
                     issues.append(Issue(m.name, "cohort 类度量的 compare 必须为空"))
+                if m.cohort_variant is not None:
+                    issues.append(Issue(m.name, "cohort 类度量不能再声明 cohort_variant"))
                 if m.cohort_dimension is None:
                     issues.append(Issue(m.name, "cohort 类度量必须声明 cohort_dimension"))
                     continue
@@ -156,6 +158,15 @@ def check_time_semantics(contract: Contract) -> list[Issue]:
             else:
                 if m.cohort_dimension is not None:
                     issues.append(Issue(m.name, "只有 cohort 类度量才能声明 cohort_dimension"))
+                if m.cohort_variant is not None:
+                    target = next((x for x in line.measures if x.name == m.cohort_variant), None)
+                    if target is None or target.time_semantics != "cohort":
+                        issues.append(
+                            Issue(
+                                m.name,
+                                f"cohort_variant {m.cohort_variant} 必须是同线的 cohort 类度量",
+                            )
+                        )
                 if "pop" in m.compare and m.time_semantics != "period":
                     issues.append(Issue(m.name, "pop 对比只适用于 period 类度量"))
             if m.time_semantics == "point_in_time" and "跨期不可累加" not in m.description:

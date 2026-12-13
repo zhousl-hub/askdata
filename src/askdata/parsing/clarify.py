@@ -307,7 +307,7 @@ def _resolved_by(a: Ambiguity, plan: ClarifyPlan) -> bool:
     refs = {f"{r.line}.{r.name}" for r in plan.refs}
     if kind is None:
         # 模型澄清：选项成员涉及的指标、取值歧义一并解除
-        return a.kind in ("metric", "value") and bool(refs & set(a.candidates))
+        return a.kind in ("metric", "metric_gap", "value") and bool(refs & set(a.candidates))
     return a.kind == kind and refs <= set(a.candidates)
 
 

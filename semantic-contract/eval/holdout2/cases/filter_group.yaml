@@ -1,0 +1,38 @@
+layer: filter_group
+title: 过滤与分组（留出二）
+cases:
+  - id: h2-fg-01
+    scenario: analyst_slice
+    q: 上个月各产品类型的授信通过率
+    answer: {line: auto_finance, metrics: [approval_rate], dimensions: [product_type]}
+  - id: h2-fg-02
+    scenario: analyst_slice
+    q: 汽车金融各渠道上个月的件均放款
+    answer: {line: auto_finance, metrics: [avg_disbursement], dimensions: [channel_sp]}
+  - id: h2-fg-03
+    scenario: analyst_slice
+    q: 二手车贷上个月的放款笔数
+    answer:
+      line: auto_finance
+      metrics: [disbursement_count]
+      filters: [{member: product_type, values: [二手车贷]}]
+  - id: h2-fg-04
+    scenario: analyst_slice
+    q: 各评分段的 FPD30
+    answer: {line: auto_finance, metrics: [fpd30_rate], dimensions: [score_band]}
+  - id: h2-fg-05
+    scenario: parts_audit
+    q: 各配件品类的外采占比
+    answer: {line: parts_credit, metrics: [external_purchase_share], dimensions: [part_category]}
+  - id: h2-fg-06
+    scenario: parts_audit
+    q: 各大区经销商的外采占比
+    answer: {line: parts_credit, metrics: [external_purchase_share], dimensions: [org_region]}
+  - id: h2-fg-07
+    scenario: region_admin
+    user: u_region_east_south
+    q: 华东的应收账款余额
+    answer:
+      line: parts_credit
+      metrics: [ar_balance]
+      filters: [{member: org_region, values: [华东]}]

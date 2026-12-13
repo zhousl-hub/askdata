@@ -106,3 +106,21 @@ cases:
       metrics: [vintage_m3_rate]
       dimensions: [cohort_month, mob]
       filters: [{member: channel_sp, op: notEquals, values: [SP-快易车]}]
+  # 第 10 轮新增：队列轴与账龄轴同时点名时按队列指标理解；只点一个轴不改变指标（C3、C4）
+  - id: vt-17
+    q: 2月放款的队列，M3+ 在 MOB3 是多少
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      time: "2026-02-01..2026-02-28"
+      filters: [{member: mob, values: ["3"]}]
+  - id: vt-18
+    q: vintage 不良率较去年同期怎么样
+    refuse: compare_not_supported
+  - id: vt-19
+    q: 各放款月份和账龄的 M1+ 逾期率
+    answer:
+      line: auto_finance
+      metrics: [m1_plus_overdue_rate]
+      dimensions: [cohort_month, mob]

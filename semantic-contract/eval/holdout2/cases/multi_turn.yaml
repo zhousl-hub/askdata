@@ -1,0 +1,59 @@
+layer: multi_turn
+title: 多轮追问（留出二）
+cases:
+  - id: h2-mt-01
+    scenario: followup
+    turns:
+      - q: 上个月各渠道的放款额
+        answer: {line: auto_finance, metrics: [disbursement_amount], dimensions: [channel_sp]}
+      - q: 只看新车贷
+        answer:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          dimensions: [channel_sp]
+          filters: [{member: product_type, values: [新车贷]}]
+  - id: h2-mt-02
+    scenario: followup
+    turns:
+      - q: 备件上个月的应收账款余额
+        answer: {line: parts_credit, metrics: [ar_balance]}
+      - q: 按账期类型看
+        answer: {line: parts_credit, metrics: [ar_balance], dimensions: [term_type]}
+      - q: 再对比上个月
+        answer:
+          line: parts_credit
+          metrics: [ar_balance]
+          dimensions: [term_type]
+          time: last_month
+          compare: mom
+  - id: h2-mt-03
+    scenario: followup
+    turns:
+      - q: 上个月申请件数是多少
+        answer: {line: auto_finance, metrics: [application_count]}
+      - q: 那二手车贷的呢
+        answer:
+          line: auto_finance
+          metrics: [application_count]
+          filters: [{member: product_type, values: [二手车贷]}]
+  - id: h2-mt-04
+    scenario: followup
+    turns:
+      - q: 2026年三季度放款金额
+        answer:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          time: "2026-07-01..2026-09-30"
+      - q: 每个月分开看
+        answer:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          time: "2026-07-01..2026-09-30"
+          granularity: month
+  - id: h2-mt-05
+    scenario: followup
+    turns:
+      - q: 上月的放贷金额
+        answer: {line: auto_finance, metrics: [disbursement_amount]}
+      - q: 换成笔数
+        answer: {line: auto_finance, metrics: [disbursement_count]}

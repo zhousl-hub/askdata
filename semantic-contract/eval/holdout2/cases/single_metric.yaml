@@ -1,0 +1,22 @@
+# 留出集二 第 1 层：单指标。第 10 轮为复验第一份留出集暴露的问题而写，期望在改动之前写定，
+# 问句不得参照第一份留出集的失败项。说明见 spec/09-optimization.md。
+layer: single_metric
+title: 单指标（留出二）
+cases:
+  - id: h2-sm-01
+    scenario: director_trend
+    q: 上个月备件的回款率是多少
+    answer: {line: parts_credit, metrics: [collection_rate]}
+  - id: h2-sm-02
+    scenario: analyst_slice
+    q: 备件线上个月虚假工单有多少
+    answer: {line: parts_credit, metrics: [suspected_fake_order_count]}
+  - id: h2-sm-03
+    scenario: parts_audit
+    q: 关注件用量异常的经销商有几家
+    answer: {line: parts_credit, metrics: [watchlist_anomaly_dealer_count]}
+  - id: h2-sm-04
+    scenario: region_admin
+    user: u_region_east_south
+    q: 我辖区经销商的回款率
+    answer: {line: parts_credit, metrics: [collection_rate]}

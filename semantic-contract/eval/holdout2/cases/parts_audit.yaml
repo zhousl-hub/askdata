@@ -1,0 +1,18 @@
+layer: parts_audit
+title: 备件稽核（留出二）
+cases:
+  - id: h2-pa-01
+    scenario: parts_audit
+    q: 超期占比最高的经销商是哪家
+    refuse: detail_export
+  - id: h2-pa-02
+    scenario: parts_audit
+    q: 按经销商看一下外采占比
+    refuse: detail_export
+  - id: h2-pa-03
+    scenario: parts_audit
+    q: 保内索赔工单的疑似虚假数量
+    answer:
+      line: parts_credit
+      metrics: [suspected_fake_order_count]
+      filters: [{member: repair_type, values: [warranty]}]

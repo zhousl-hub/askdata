@@ -61,3 +61,7 @@ cases:
     choose: parts_credit__ar_overdue_90_share
     then:
       answer: {line: parts_credit, metrics: [ar_overdue_90_share]}
+  # 第 10 轮新增：同线内指标分差小不再由代码直接澄清，真歧义仍应澄清（C1）
+  - id: cc-17
+    q: 车贷的坏账是多少
+    clarify: {target: metric}

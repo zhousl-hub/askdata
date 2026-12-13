@@ -109,6 +109,18 @@
 | T34 留出集与情境 | 08 第四章。可改：`semantic-contract/eval/holdout/`、`evaluation/cases.py`（`scenario` 字段）、`evaluation/__main__.py`（`--set holdout`）、`gate.py`、`Makefile` | 9 个使用情境；70 题 83 项留出集，每题标注情境；独立的金标准；与开发集及已验证示例的重叠检查；基线与门禁拒绝留出集 | `eval-holdout-check` 输出；两次串行运行的报告；曝光记录（见 08 的 4.6） | 完成 |
 | T35 评价器校准 | 08 第五章。可改：`evaluation/calibrate.py`、`semantic-contract/eval/calibration.yaml`、`__main__.py`、`Makefile` | 15 组 57 个已知对错的样本；`calibrate` 命令输出误杀率与误放率，已知局限单列 | 校准输出，含误放样本的归因（见 08 的 5.3） | 完成 |
 
+### 第 10 轮 持续优化
+
+依据 `09-optimization.md`。这一轮是流程第 10 步（持续优化）的第一次实施：处理留出集一的 6 个失败项，并用新题复验。
+
+| 任务 | 依据与可改范围 | 具体产物 | 完成证据 | 状态 |
+|---|---|---|---|---|
+| T36 补题与留出集二 | 09 的 1.3。可改：`semantic-contract/eval/cases/`、`semantic-contract/eval/holdout2/`、`evaluation/__main__.py`（`--set holdout2`）、`gate.py`、`Makefile` | 开发集补 10 题（共 175 项）；留出集二 44 题 50 项，九个情境各不少于 4 题，独立金标准；自检对留出集一也查重叠 | `eval-holdout2-check` 通过；未改动系统上的开发集与留出集二基线运行 | 完成 |
+| T37 映射层 | 09 的 C1、C2、C3，M2。可改：`mapping/candidates.py`、`mapping/mapper.py`、`contract/models.py`、`contract/checks.py`、`semantic-contract/model/` | `metric_gap` 歧义类型；维度闸门；队列版本替换；合同字段 `cohort_variant` 与检查 C03 扩展，合同 0.1.9 | 离线检查全部通过；对问题卡里的问句逐条看候选集 | 完成 |
+| T38 校验层 | 09 的 C3，03 的 V04、V07。可改：`intent/validate.py`、`intent/values.py` | 队列月份只写到月时补成月初；队列与账龄两个轴必须成为结果列 | 对问题卡里的问句看最终意图与结果列 | 完成 |
+| T39 模型层 | 09 的 C1、C4，M3。可改：`parsing/prompt.py`、`parsing/clarify.py`、`graph/flow.py` | 提示词 `v3`；`metric_gap` 不再由代码直接澄清；拒答一致性复核 | 各问题卡的串行重复运行；拒答复核的维持与改判都看到过 | 完成 |
+| T40 判分器修订与校准 | 09 的 C3。可改：`evaluation/judge.py`、`semantic-contract/eval/calibration.yaml`、三份金标准 | 队列月份列在时间区间锁定单月时不计入指纹；校准组 `cal-16`；修订前后校准对照 | 修订前 `cal-16` 误杀 1/20，修订后 0/20；金标准只重写三项 | 完成 |
+
 ## 任务卡（交接给 Coding Agent 时填写）
 
 每次只交一张。下面是第 1 轮 T02 的示例，其余任务照此格式填写。

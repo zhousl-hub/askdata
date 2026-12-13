@@ -141,6 +141,10 @@ class Measure(Strict):
     max_range_days: int = Field(gt=0, le=3660)
     compare: tuple[CompareKind, ...] = ()
     cohort_dimension: CohortDimension | None = None
+    # 时点类度量对应的队列版本：口径相同（如都是 M3+）、观察方式不同。
+    # 用户同时点名队列与账龄两个轴时说的是队列版本。
+    # 不放进 ambiguous_with，因为那会让模型在没有歧义时也去澄清
+    cohort_variant: Identifier | None = None
     subject_count_measure: Identifier
     ambiguous_with: tuple[Identifier, ...] = ()
     cross_line_homonym: tuple[NonBlank, ...] = ()

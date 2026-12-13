@@ -62,3 +62,19 @@ cases:
   - id: pa-16
     q: 按去向大区看异常流向发货金额
     answer: {line: parts_credit, metrics: [abnormal_flow_amount], dimensions: [dest_region]}
+  # 第 10 轮新增：个体粒度维度只在有分组或名单语气时才成立（见 spec/09-optimization.md C2）
+  - id: pa-17
+    q: 备件线疑似虚假的工单有几单
+    answer: {line: parts_credit, metrics: [suspected_fake_order_count]}
+  - id: pa-18
+    q: 华东经销商的外采占比
+    answer:
+      line: parts_credit
+      metrics: [external_purchase_share]
+      filters: [{member: org_region, values: [华东]}]
+  - id: pa-19
+    q: 外采占比最高的经销商是哪几家
+    refuse: detail_export
+  - id: pa-20
+    q: 把外采占比超过10%的经销商列出来
+    refuse: detail_export

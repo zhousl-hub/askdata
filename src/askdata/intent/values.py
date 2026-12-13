@@ -14,6 +14,8 @@ from askdata.contract.models import BusinessLine, Dimension
 from askdata.textnorm import normalize
 
 _MONTH_START = re.compile(r"^\d{4}-(0[1-9]|1[0-2])-01$")
+# 只写到月的队列月份（2026-04）等同于该月月初，补成规范值而不是让用户重新确认
+_MONTH_ONLY = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 
 
 class ValueResolver(Protocol):
@@ -40,6 +42,8 @@ def canonical_value(dim: Dimension, raw: str, resolver: ValueResolver) -> str | 
     if dim.role == "age":
         return raw if raw.isdigit() else None
     if dim.role == "cohort":
+        if _MONTH_ONLY.match(raw):
+            return f"{raw}-01"
         return raw if _MONTH_START.match(raw) else None
     if dim.value_labels:
         if raw in dim.value_labels:

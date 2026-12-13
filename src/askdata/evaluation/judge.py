@@ -47,12 +47,21 @@ def content_fingerprint(result: QueryResult, intent: QueryIntent) -> str:
     不携带信息的列有两种，数字都与不加这一列时完全一样：
     - time_bucket：只有单个取值，或与队列月份重复。模型常给「去年全年」多加一个年粒度。
     - 被单值等值过滤锁死的维度列：「A 级经销商的余额」既过滤等级 A 又按等级分组。
+    - 被时间区间限定在单个月的队列月份列：「4 月放款的队列」时间区间已经锁定了队列月份，
+      模型再多写一条队列月份的等值过滤，或者只写时间区间，数字是同一个。
     其余差异（多一个指标、多一个维度、过滤不同、对比期不同）都算答错。
     """
     rows = result.rows
     drop: set[str] = {
         f.member for f in intent.filters if f.op == "equals" and len(f.values) == 1
     } & set(intent.dimensions)
+    if (
+        intent.time is not None
+        and "cohort_month" in intent.dimensions
+        and rows
+        and len({r.get("cohort_month") for r in rows}) == 1
+    ):
+        drop.add("cohort_month")
     if rows and _BUCKET in rows[0]:
         distinct = {r[_BUCKET] for r in rows}
         if len(distinct) == 1 or all(r[_BUCKET] == r.get("cohort_month") for r in rows):

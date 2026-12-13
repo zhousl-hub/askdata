@@ -8,8 +8,9 @@
     python -m askdata.evaluation gate                  回归门禁：check 加全量评测，对照基线
     python -m askdata.evaluation calibrate             评价器校准：已知对错的样本检验判分器
 
-`--set holdout` 切到留出集（semantic-contract/eval/holdout/）：它有自己的金标准，
-只允许 check、run、bless，不进基线与门禁；run 是一次性的曝光，用法见 spec/08-evaluation.md。
+`--set holdout` / `--set holdout2` 切到留出集（semantic-contract/eval/holdout/、holdout2/）：
+各有自己的金标准，只允许 check、run、bless，不进基线与门禁；run 是一次性的曝光，
+用法见 spec/08-evaluation.md；留出集二的来历见 spec/09-optimization.md。
 
 `--contract-dir` 指向另一份合同目录（默认是仓库里的发布版本），用于对改动后的合同做门禁。
 任何失败项或回归都使退出码为 1。
@@ -46,6 +47,8 @@ from askdata.evaluation.cases import (
 )
 from askdata.evaluation.gate import (
     GOLDEN_PATH,
+    HOLDOUT2_CASES_DIR,
+    HOLDOUT2_GOLDEN_PATH,
     HOLDOUT_CASES_DIR,
     HOLDOUT_GOLDEN_PATH,
     compare,
@@ -88,6 +91,18 @@ def _accepted_examples(settings: Settings) -> list[tuple[str, QueryIntent | None
     return [(str(q), QueryIntent.model_validate(i) if i else None) for q, i in rows]
 
 
+_CASE_DIRS = {
+    "dev": DEFAULT_CASES_DIR,
+    "holdout": HOLDOUT_CASES_DIR,
+    "holdout2": HOLDOUT2_CASES_DIR,
+}
+_GOLDEN_PATHS = {
+    "dev": GOLDEN_PATH,
+    "holdout": HOLDOUT_GOLDEN_PATH,
+    "holdout2": HOLDOUT2_GOLDEN_PATH,
+}
+
+
 def _check_layers(cases: list[Case]) -> list[str]:
     problems: list[str] = []
     for layer in LAYERS:
@@ -107,7 +122,8 @@ def _check_scenarios(cases: list[Case]) -> list[str]:
     return problems
 
 
-async def cmd_check(engine: Engine, cases: list[Case], holdout: bool) -> int:
+async def cmd_check(engine: Engine, cases: list[Case], case_set: str) -> int:
+    holdout = case_set != "dev"
     problems = _check_scenarios(cases) if holdout else _check_layers(cases)
     out(f"题目 {len(cases)} 道，判分项 {sum(len(item_ids(c)) for c in cases)} 个")
     for layer in LAYERS:
@@ -119,7 +135,7 @@ async def cmd_check(engine: Engine, cases: list[Case], holdout: bool) -> int:
 
     actual, invalid = await compute_golden(engine, cases)
     problems += [f"[{i}] 期望意图不可执行：{why}" for i, why in sorted(invalid.items())]
-    golden = load_golden(HOLDOUT_GOLDEN_PATH if holdout else GOLDEN_PATH)
+    golden = load_golden(_GOLDEN_PATHS[case_set])
     drift = sorted(i for i, fp in actual.items() if i in golden and golden[i] != fp)
     unrecorded = sorted(i for i in actual if i not in golden)
     stale = sorted(i for i in golden if i not in actual)
@@ -133,7 +149,8 @@ async def cmd_check(engine: Engine, cases: list[Case], holdout: bool) -> int:
     examples = _accepted_examples(Settings())
     if holdout:
         # 留出集的问句不得与开发集重合，否则开发时调过的题就混进了留出集
-        examples += [(t.question, None) for c in load_cases(DEFAULT_CASES_DIR) for t in c.turns]
+        earlier = [DEFAULT_CASES_DIR] + ([HOLDOUT_CASES_DIR] if case_set == "holdout2" else [])
+        examples += [(t.question, None) for d in earlier for c in load_cases(d) for t in c.turns]
     overlaps = find_overlaps(cases, examples)
     for o in overlaps:
         problems.append(f"题 {o.case_id} 与已验证示例重叠（{o.kind}）：{o.example_question}")
@@ -233,20 +250,20 @@ async def amain(argv: list[str]) -> int:
         "command", choices=["check", "run", "bless", "baseline", "gate", "calibrate"]
     )
     parser.add_argument("--contract-dir", type=Path, default=DEFAULT_ROOT)
-    parser.add_argument("--set", choices=["dev", "holdout"], default="dev", dest="case_set")
+    parser.add_argument("--set", choices=list(_CASE_DIRS), default="dev", dest="case_set")
     parser.add_argument("--layer", choices=LAYERS)
     parser.add_argument("--concurrency", type=int, default=4)
     parser.add_argument("--runs", type=int, default=3, help="baseline 连续评测的次数")
     parser.add_argument("--json", help="把逐项结果写到该文件")
     args = parser.parse_args(argv)
 
-    holdout = args.case_set == "holdout"
+    holdout = args.case_set != "dev"
     if holdout and args.command in ("baseline", "gate"):
         out("[失败] 留出集不进基线与门禁，只允许 check、run、bless")
         return 1
-    golden_path = HOLDOUT_GOLDEN_PATH if holdout else GOLDEN_PATH
+    golden_path = _GOLDEN_PATHS[args.case_set]
     try:
-        cases = load_cases(HOLDOUT_CASES_DIR if holdout else DEFAULT_CASES_DIR)
+        cases = load_cases(_CASE_DIRS[args.case_set])
     except CaseError as exc:
         out(f"[失败] 题库格式错误：{exc}")
         return 1
@@ -254,7 +271,7 @@ async def amain(argv: list[str]) -> int:
     async with open_engine(args.contract_dir) as engine:
         match args.command:
             case "check":
-                return await cmd_check(engine, cases, holdout)
+                return await cmd_check(engine, cases, args.case_set)
             case "run":
                 return await cmd_run(engine, cases, args, golden_path)
             case "bless":
@@ -264,7 +281,7 @@ async def amain(argv: list[str]) -> int:
             case "calibrate":
                 return await cmd_calibrate(engine)
             case _:
-                code = await cmd_check(engine, cases, False)
+                code = await cmd_check(engine, cases, "dev")
                 return max(code, await cmd_gate(engine, cases, args))
 
 

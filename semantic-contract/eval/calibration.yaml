@@ -341,3 +341,43 @@ groups:
         intent: {line: auto_finance, metrics: [disbursement_amount]}
       - note: 换了一个指标
         intent: {line: auto_finance, metrics: [disbursement_amount, avg_disbursement]}
+  # 第 10 步新增：队列月份被时间区间限定在单个月时，多写等值过滤或只写时间区间都是同一个答案
+  - id: cal-16
+    standard:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      time: "2026-04-01..2026-04-30"
+      filters: [{member: mob, values: ["6"]}]
+    same:
+      - note: 多写一条队列月份的等值过滤
+        intent:
+          line: auto_finance
+          metrics: [vintage_m3_rate]
+          dimensions: [cohort_month, mob]
+          time: "2026-04-01..2026-04-30"
+          filters:
+            - {member: cohort_month, values: ["2026-04-01"]}
+            - {member: mob, values: ["6"]}
+    different:
+      - note: 差一个月（5 月队列）
+        intent:
+          line: auto_finance
+          metrics: [vintage_m3_rate]
+          dimensions: [cohort_month, mob]
+          time: "2026-05-01..2026-05-31"
+          filters: [{member: mob, values: ["6"]}]
+      - note: 差一个账龄（MOB7）
+        intent:
+          line: auto_finance
+          metrics: [vintage_m3_rate]
+          dimensions: [cohort_month, mob]
+          time: "2026-04-01..2026-04-30"
+          filters: [{member: mob, values: ["7"]}]
+      - note: 换成 M1+ 逾期率
+        intent:
+          line: auto_finance
+          metrics: [m1_plus_overdue_rate]
+          dimensions: [cohort_month, mob]
+          time: "2026-04-01..2026-04-30"
+          filters: [{member: mob, values: ["6"]}]

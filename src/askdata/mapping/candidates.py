@@ -12,7 +12,8 @@ from askdata.mapping.lexicon import MemberKind
 AmbiguityKind = Literal[
     "cross_line",  # 词指向两条业务线的成员，且业务线没能判定，优先级最高
     "line_conflict",  # 问题里的确定性证据分属两条线（可能是跨线合并请求）
-    "metric",  # 同一个词指向同线多个指标，或候选分差在阈值内
+    "metric",  # 同一个词指向同线多个指标
+    "metric_gap",  # 没有精确指标命中，前两名候选分差在阈值内：只是提示，交给模型结合语义判断
     "value",  # 同一个取值指向同线多个维度（「上海」是城市还是省份）
     "multi_negation",  # 多处否定表达，首版只支持单个否定
 ]

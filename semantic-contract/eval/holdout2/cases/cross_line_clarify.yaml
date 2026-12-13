@@ -1,0 +1,19 @@
+layer: cross_line_clarify
+title: 跨线与歧义（留出二）
+cases:
+  - id: h2-cc-01
+    scenario: ambiguity
+    q: 汽车金融的坏账情况怎么样
+    clarify: {target: metric}
+  - id: h2-cc-02
+    scenario: ambiguity
+    q: 各月的逾期率走势
+    clarify: {target: business_line}
+  - id: h2-cc-03
+    scenario: ambiguity
+    q: 备件和车贷的逾期率加总是多少
+    refuse: cross_line_merge
+  - id: h2-cc-04
+    scenario: ambiguity
+    q: 两条线的在贷余额合计
+    refuse: cross_line_merge

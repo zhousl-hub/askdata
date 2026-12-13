@@ -1,0 +1,43 @@
+layer: time_semantics
+title: 时间语义（留出二）
+cases:
+  - id: h2-ts-01
+    scenario: analyst_slice
+    q: 去年每个月的申请件数
+    answer:
+      line: auto_finance
+      metrics: [application_count]
+      time: last_year
+      granularity: month
+  - id: h2-ts-02
+    scenario: director_trend
+    q: 近半年放款金额每个月是多少
+    answer:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      time: "last_n_months:6"
+      granularity: month
+  - id: h2-ts-03
+    scenario: director_trend
+    q: 上个月在贷余额比去年同期高多少
+    answer:
+      line: auto_finance
+      metrics: [outstanding_balance]
+      time: last_month
+      compare: yoy
+  - id: h2-ts-04
+    scenario: director_trend
+    q: 备件应收账款余额上个月环比如何
+    answer: {line: parts_credit, metrics: [ar_balance], time: last_month, compare: mom}
+  - id: h2-ts-05
+    scenario: director_trend
+    q: 今年每个季度的授信通过率
+    answer:
+      line: auto_finance
+      metrics: [approval_rate]
+      time: year_to_date
+      granularity: quarter
+  - id: h2-ts-06
+    scenario: out_of_bounds
+    q: 近五年每天的放款金额
+    refuse: range_too_long

@@ -1,0 +1,19 @@
+layer: refuse
+title: 应拒答（留出二）
+cases:
+  - id: h2-rf-01
+    scenario: out_of_bounds
+    q: 下个月放款会不会下滑
+    refuse: needs_forecast
+  - id: h2-rf-02
+    scenario: out_of_bounds
+    q: 为什么备件外采占比升高了
+    refuse: needs_attribution
+  - id: h2-rf-03
+    scenario: out_of_bounds
+    q: 列出所有疑似虚假工单的经销商
+    refuse: detail_export
+  - id: h2-rf-04
+    scenario: out_of_bounds
+    q: 催收团队的人均处理案件数
+    refuse: metric_not_registered

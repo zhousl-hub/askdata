@@ -17,7 +17,7 @@ from askdata.mapping.candidates import Ambiguity, CandidateSet, ValueCandidate
 from askdata.parsing.schema import MODEL_REFUSE_REASONS, SchemaScope
 
 # 提示词版本，任何措辞改动都要升版本，留痕里记录
-PROMPT_VERSION = "v2"
+PROMPT_VERSION = "v3"
 
 _WEEKDAY = "一二三四五六日"
 _SEMANTICS = {
@@ -37,7 +37,8 @@ REFUSE_HELP = {
 _AMBIGUITY_HELP = {
     "cross_line": "该词同时指向两条业务线的成员",
     "line_conflict": "问题里的确定性证据分属两条业务线",
-    "metric": "该词指向多个指标，或多个候选指标分数接近",
+    "metric": "该词指向多个指标",
+    "metric_gap": "没有精确命中的指标，前两名候选分数接近，只是提示：问题的措辞（数量词、占比字眼、单位）通常足以选出更贴切的一个",
     "value": "该取值同时属于多个维度",
     "multi_negation": "问题里有多处否定表达",
 }

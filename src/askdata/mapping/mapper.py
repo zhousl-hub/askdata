@@ -49,6 +49,12 @@ from askdata.security.context import SecurityContext
 from askdata.textnorm import normalize
 
 _GROUP_CUE = re.compile(r"按|分|各|每|哪个|哪些|分别|维度|拆|对比|排名|排行|top|前\d+")
+# 紧挨在维度词前面的分组词：「按经销商」「各大区」。个体粒度维度要这种紧挨的分组词，
+# 或者名单、排名一类的取用语气，才算用户真的要按它分组
+_ATTACHED_CUE = re.compile(r"(按不同|按各|按|各个|各|每个|每|分别按|分)$")
+_LIST_CUE = re.compile(
+    r"名单|明细|清单|列出|列表|导出|哪家|哪几家|哪些|最高|最低|最多|最少|排名|排行|top|前\d+|逐个|每家"
+)
 
 
 @dataclass(frozen=True)
@@ -180,6 +186,8 @@ class Mapper:
         decision = self._decide_line(cues, security, terms, members, previous_line)
         members, values = self._restrict(members, values, decision.line)
         metrics, dims, truncated = self._split(members)
+        dims = self._gate_dimensions(dims, values, terms, text)
+        metrics = self._prefer_cohort_metrics(metrics, dims, security)
         members_before_cap = len(members)
         # 指标的事实表上够不着的维度，其取值既不构成歧义，也不交给模型去选
         tables = self._tables(metrics, decision.line, context_metrics)
@@ -447,6 +455,83 @@ class Mapper:
             truncated,
         )
 
+    def _gate_dimensions(
+        self,
+        dims: list[Candidate],
+        values: list[ValueCandidate],
+        terms: list[_Term],
+        text: str,
+    ) -> list[Candidate]:
+        """没有分组语气的问题，不把维度词当成分组候选交给模型。
+
+        「我们渠道的申请件数」里的「渠道」是对范围的描述，不是分组；个体粒度的维度（经销商名称）
+        要紧挨着分组词或带名单、排名的语气才保留，否则「我辖区经销商的回款率」会被当成名单导出。
+        队列与账龄两个轴、取值要过滤的维度不受影响（过滤的白名单要用它）。
+        向量与模糊来源的候选没有命中位置，原样保留。
+        """
+        has_cue = bool(_GROUP_CUE.search(text) or _LIST_CUE.search(text))
+        filtered = {(v.line, v.dimension) for v in values}
+        out: list[Candidate] = []
+        for c in dims:
+            dim = self._index.dimensions[(c.line, c.name)]
+            via = {
+                id(t): {
+                    e.via
+                    for e in t.entries
+                    if e.member.kind == "dimension"
+                    and (e.member.line, e.member.name) == (c.line, c.name)
+                    and e.via != "value"
+                }
+                for t in terms
+            }
+            hits = [t for t in terms if via[id(t)]]
+            if dim.role is not None or not hits or (c.line, c.name) in filtered:
+                out.append(c)
+            elif dim.grain == "individual":
+                attached = any(_ATTACHED_CUE.search(text[: t.start]) for t in hits)
+                if attached or _LIST_CUE.search(text):
+                    out.append(c)
+            elif has_cue or any("title" not in v for v in via.values() if v):
+                # 别名里常写着取值的说法（「A级」），不是维度的名称词，不据此判断是否分组
+                out.append(c)
+        return out
+
+    def _prefer_cohort_metrics(
+        self, metrics: list[Candidate], dims: list[Candidate], security: SecurityContext
+    ) -> list[Candidate]:
+        """同时点名队列轴与账龄轴，且指标有登记的队列版本时，按队列版本理解。
+
+        「M3+ 在 MOB4 是多少」问的是某个队列在某个账龄上的表现；M3+ 逾期率是时点余额口径，
+        没有队列与账龄两个轴。队列版本与两个轴的名字都取自合同，不在代码里写死。
+        """
+        exact = {(c.line, c.name) for c in dims if c.score >= 1.0}
+        taken = {(c.line, c.name) for c in metrics}
+        out: list[Candidate] = []
+        for c in metrics:
+            sibling = self._cohort_sibling(c, exact, security) if c.score >= 1.0 else None
+            if sibling is None:
+                out.append(c)
+            elif (c.line, sibling) not in taken:
+                taken.add((c.line, sibling))
+                via = f"axes:{c.name}"
+                out.append(Candidate("measure", c.line, sibling, c.score, via, (via,)))
+        return out
+
+    def _cohort_sibling(
+        self, c: Candidate, exact_dims: set[tuple[BusinessLine, str]], security: SecurityContext
+    ) -> str | None:
+        name = self._index.measures[c.name].cohort_variant
+        axes = self._index.measures[name].cohort_dimension if name else None
+        if (
+            name is not None
+            and axes is not None
+            and (c.line, axes.cohort) in exact_dims
+            and (c.line, axes.age) in exact_dims
+            and self._visible(MemberRef("measure", c.line, name), security)
+        ):
+            return name
+        return None
+
     def _line_scores(
         self,
         decision: LineDecision,
@@ -556,7 +641,7 @@ class Mapper:
             gap = metrics[0].score - metrics[1].score
             if gap < self._cfg.gap_threshold:
                 out.append(
-                    Ambiguity("metric", "分差", (metrics[0].qualified, metrics[1].qualified))
+                    Ambiguity("metric_gap", "分差", (metrics[0].qualified, metrics[1].qualified))
                 )
         return out
 

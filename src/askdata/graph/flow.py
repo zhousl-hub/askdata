@@ -73,6 +73,8 @@ Update = dict[str, Any]
 Node = Callable[[TurnState], Awaitable[Any]]
 
 # 名字或组合错误在重生成后仍不通过时，拒答原因取自失败的规则
+# 兜底类拒答原因：与具体的拒答情形（预测、归因、名单导出等）不同，问题里有已登记指标时不该用
+_CATCH_ALL_REFUSE = ("metric_not_registered", "out_of_scope")
 _REGEN_REFUSE_REASON: dict[str, RefuseReason] = {
     "V01": "metric_not_registered",
     "V02": "out_of_scope",
@@ -259,11 +261,47 @@ class Flow:
             "retry": None,
         } | _add_steps(state, step)
         decision = out.decision
+        recheck = self._recheck_unregistered(state, decision, attempts + 1, out.call.response_text)
+        if recheck is not None:
+            return update | {"decision": None, "retry": recheck}
         if decision.kind == "refuse" and decision.refuse_reason is not None:
             update |= {"status": "refused", "refuse_reason": decision.refuse_reason}
         elif decision.kind == "clarify":
             update["plan"] = clarify.from_model(decision, out.scope, self._d.index)
         return update
+
+    @staticmethod
+    def _recheck_unregistered(
+        state: TurnState, decision: Decision, attempts: int, response_text: str
+    ) -> RetryNote | None:
+        """模型以兜底类原因拒答，而候选里已有措辞命中的指标：交回模型核对一次。
+
+        常见原因是用户附带了同比、对比一类的要求，模型把「不支持这个对比」误判成「指标不存在」；
+        或者词只是模糊命中、分数接近，模型没有选择澄清。对比是否支持由校验判定并给出准确的
+        拒答原因。真的问了未登记的指标，模型可以维持拒答。
+        """
+        if decision.kind != "refuse" or decision.refuse_reason not in _CATCH_ALL_REFUSE:
+            return None
+        if attempts >= MAX_LLM_CALLS:
+            return None
+        cs = state["cs"]
+        named = [c.name for c in cs.metrics if c.score >= 1.0]
+        if not named:
+            named = [
+                q.partition(".")[2]
+                for a in cs.ambiguities
+                if a.kind == "metric_gap"
+                for q in a.candidates
+            ]
+        if not named:
+            return None
+        errors = (
+            f"问题里的词已经命中了候选指标 {'、'.join(named)}。"
+            "如果问的是其中之一，请输出 answer：用户要求了同比、环比等对比就填 compare，"
+            "是否支持由系统校验后答复；拿不准是哪一个时输出 clarify，选项取这些候选；"
+            "只有用户要的指标确实不在候选里时，才可以维持原来的拒答。"
+        )
+        return RetryNote(previous_output=response_text, errors=errors)
 
     async def follow_up(self, state: TurnState) -> Update:
         """追问：一次模型调用在 patch、new_question、clarify、refuse 里选一种。"""
@@ -543,6 +581,8 @@ class Flow:
     def _after_llm(self, state: TurnState) -> str:
         if self._terminal(state):
             return "trace"
+        if state.get("retry") is not None:
+            return "llm"
         decision = state["decision"]
         if decision is not None and decision.kind == "clarify":
             return "clarify_emit"

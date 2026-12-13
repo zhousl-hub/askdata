@@ -310,7 +310,8 @@ def check_time_semantics(
                     code="cohort_filter_dim_dropped",
                 )
             )
-        present = set(intent.dimensions) | filtered
+        # 队列与账龄两个轴即使只取一个单点，也作为结果列保留，结果表的形状不随模型是否冗余加过滤而变
+        present = set(intent.dimensions)
         missing = [name for name in (pair.cohort, pair.age) if name not in present]
         if missing:
             if len(intent.dimensions) + len(missing) > MAX_DIMENSIONS:

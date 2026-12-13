@@ -1,5 +1,5 @@
 {
- "contract_version": "0.1.8",
+ "contract_version": "0.1.9",
  "items": {
   "ho-cc-04.after": "eae8325d6c2e5a60",
   "ho-fg-01": "49aad703654d4ad7",
@@ -57,7 +57,7 @@
   "ho-ts-05": "3bc790446e8cec87",
   "ho-ts-06": "ed08bc581f9b11d7",
   "ho-ts-07": "b43717e547f82075",
-  "ho-vt-01": "b024b1845d06b8ea",
+  "ho-vt-01": "e275b40eb1ae4121",
   "ho-vt-02": "8546da3b43d9dc2f",
   "ho-vt-03": "17341376dd4b1250",
   "ho-vt-04": "8477f58f72b8d751",

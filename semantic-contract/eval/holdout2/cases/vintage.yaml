@@ -1,0 +1,33 @@
+layer: vintage
+title: vintage（留出二）
+cases:
+  - id: h2-vt-01
+    scenario: cohort
+    q: 3月放款的队列，M3+ 在 MOB4 是多少
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      time: "2026-03-01..2026-03-31"
+      filters: [{member: mob, values: ["4"]}]
+  - id: h2-vt-02
+    scenario: cohort
+    q: 各放款月份在不同账龄下的 vintage 不良率
+    answer: {line: auto_finance, metrics: [vintage_m3_rate], dimensions: [cohort_month, mob]}
+  - id: h2-vt-03
+    scenario: cohort
+    q: 新车贷最近6个月队列的 vintage 表现
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      time: "last_n_months:6"
+      filters: [{member: product_type, values: [新车贷]}]
+  - id: h2-vt-04
+    scenario: cohort
+    q: vintage 不良率较上个月变化多少
+    refuse: compare_not_supported
+  - id: h2-vt-05
+    scenario: cohort
+    q: 按账龄看一下 M1+ 逾期率
+    answer: {line: auto_finance, metrics: [m1_plus_overdue_rate], dimensions: [mob]}

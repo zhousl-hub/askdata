@@ -68,6 +68,14 @@ eval-holdout-check: ## 留出集自检：期望可执行、金标准、情境覆
 eval-holdout: ## 留出集串行评测。每次运行都算一次曝光，先读 spec/08-evaluation.md 第四章
 	uv run --env-file $(ENV_FILE) python -m askdata.evaluation run --set holdout --concurrency 1
 
+.PHONY: eval-holdout2-check
+eval-holdout2-check: ## 留出集二自检（第 10 轮新增，同时不与留出集一重叠）
+	uv run --env-file $(ENV_FILE) python -m askdata.evaluation check --set holdout2
+
+.PHONY: eval-holdout2
+eval-holdout2: ## 留出集二串行评测，曝光规则同留出集一，见 spec/09-optimization.md
+	uv run --env-file $(ENV_FILE) python -m askdata.evaluation run --set holdout2 --concurrency 1
+
 .PHONY: run
 run: ## 本地启动服务
 	uv run --env-file $(ENV_FILE) uvicorn askdata.app.main:app --reload --port 8000
