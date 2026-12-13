@@ -52,6 +52,22 @@ eval-bless: ## 重写金标准指纹（口径有意变更后执行，指纹差�
 eval-baseline: ## 连续评测 3 次，稳定通过的判分项写入基线
 	uv run --env-file $(ENV_FILE) python -m askdata.evaluation baseline
 
+.PHONY: eval-serial
+eval-serial: ## 开发集串行评测（度量真实时延与用量；并发运行的耗时含排队）
+	uv run --env-file $(ENV_FILE) python -m askdata.evaluation run --concurrency 1
+
+.PHONY: eval-calibrate
+eval-calibrate: ## 评价器校准：已知对错的样本检验判分器（不调用模型）
+	uv run --env-file $(ENV_FILE) python -m askdata.evaluation calibrate
+
+.PHONY: eval-holdout-check
+eval-holdout-check: ## 留出集自检：期望可执行、金标准、情境覆盖、不与开发集和示例重叠（不调用模型）
+	uv run --env-file $(ENV_FILE) python -m askdata.evaluation check --set holdout
+
+.PHONY: eval-holdout
+eval-holdout: ## 留出集串行评测。每次运行都算一次曝光，先读 spec/08-evaluation.md 第四章
+	uv run --env-file $(ENV_FILE) python -m askdata.evaluation run --set holdout --concurrency 1
+
 .PHONY: run
 run: ## 本地启动服务
 	uv run --env-file $(ENV_FILE) uvicorn askdata.app.main:app --reload --port 8000

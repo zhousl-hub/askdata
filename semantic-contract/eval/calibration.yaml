@@ -1,0 +1,343 @@
+# 评价器校准样本。对错标签来自构造：
+#   same      与标准意图等价的另一种写法，判分器应判对
+#   different 与标准意图实质不同（指标、过滤、时间、对比、取前 N、分组），判分器应判错
+# 标签不是对真实系统输出的人工复核；说明与用法见 spec/08-evaluation.md 第五章。
+# 今天固定为 2026-12-13，数仓数据到 2026-11。
+groups:
+  - id: cal-01
+    standard: {line: auto_finance, metrics: [disbursement_amount]}
+    same:
+      - note: 显式写出默认的上个月
+        intent: {line: auto_finance, metrics: [disbursement_amount], time: last_month}
+      - note: 用绝对区间写上个月
+        intent: {line: auto_finance, metrics: [disbursement_amount], time: "2026-11-01..2026-11-30"}
+      - note: 多加一个月粒度（只有一个时间桶）
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          time: last_month
+          granularity: month
+    different:
+      - note: 上季度
+        intent: {line: auto_finance, metrics: [disbursement_amount], time: last_quarter}
+      - note: 差一个月（10 月）
+        intent: {line: auto_finance, metrics: [disbursement_amount], time: "2026-10-01..2026-10-31"}
+      - note: 换成放款笔数
+        intent: {line: auto_finance, metrics: [disbursement_count]}
+      - note: 多一个产品过滤
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          filters: [{member: product_type, values: [新车贷]}]
+  - id: cal-02
+    standard: {line: auto_finance, metrics: [disbursement_amount], dimensions: [channel_sp]}
+    same:
+      - note: 显式上个月
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          dimensions: [channel_sp]
+          time: last_month
+      - note: 多写按金额降序（全部行都在，只是顺序不同）
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          dimensions: [channel_sp]
+          order: {member: disbursement_amount, direction: desc}
+    different:
+      - note: 换成按产品类型分组
+        intent: {line: auto_finance, metrics: [disbursement_amount], dimensions: [product_type]}
+      - note: 少一个渠道（不含快易车）
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          dimensions: [channel_sp]
+          filters: [{member: channel_sp, op: notEquals, values: [SP-快易车]}]
+      - note: 只取前 3
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          dimensions: [channel_sp]
+          order: {member: disbursement_amount, direction: desc}
+          limit: 3
+      - note: 换成笔数
+        intent: {line: auto_finance, metrics: [disbursement_count], dimensions: [channel_sp]}
+  - id: cal-03
+    standard:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      dimensions: [channel_sp]
+      order: {member: disbursement_amount, direction: desc}
+      limit: 3
+    same:
+      - note: 显式上个月
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          dimensions: [channel_sp]
+          time: last_month
+          order: {member: disbursement_amount, direction: desc}
+          limit: 3
+    different:
+      - note: 取最低的 3 个（升序）
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          dimensions: [channel_sp]
+          order: {member: disbursement_amount, direction: asc}
+          limit: 3
+      - note: 取前 5
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          dimensions: [channel_sp]
+          order: {member: disbursement_amount, direction: desc}
+          limit: 5
+      - note: 前 3 但换了时间（上季度）
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          dimensions: [channel_sp]
+          time: last_quarter
+          order: {member: disbursement_amount, direction: desc}
+          limit: 3
+  - id: cal-04
+    # 已知局限：指纹对行排序，不判断行序。排序方向不同但行集合相同，判分器会判对
+    standard:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      dimensions: [channel_sp]
+      order: {member: disbursement_amount, direction: desc}
+    different:
+      - note: 全部渠道但改成升序（行序不同，行集合相同；已知判分器不判行序）
+        known_limit: true
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          dimensions: [channel_sp]
+          order: {member: disbursement_amount, direction: asc}
+  - id: cal-05
+    standard:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      filters: [{member: org_region, values: [华东]}]
+    same:
+      - note: 显式上个月
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          time: last_month
+          filters: [{member: org_region, values: [华东]}]
+    different:
+      - note: 换成华南
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          filters: [{member: org_region, values: [华南]}]
+      - note: 华东以外
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          filters: [{member: org_region, op: notEquals, values: [华东]}]
+      - note: 没有区域过滤
+        intent: {line: auto_finance, metrics: [disbursement_amount]}
+  - id: cal-06
+    standard:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      time: last_month
+      compare: mom
+    same:
+      - note: 用绝对区间写上个月
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          time: "2026-11-01..2026-11-30"
+          compare: mom
+    different:
+      - note: 同比
+        intent: {line: auto_finance, metrics: [disbursement_amount], time: last_month, compare: yoy}
+      - note: 丢掉对比
+        intent: {line: auto_finance, metrics: [disbursement_amount], time: last_month}
+      - note: 环比但换成上季度
+        intent: {line: auto_finance, metrics: [disbursement_amount], time: last_quarter, compare: mom}
+  - id: cal-07
+    standard: {line: auto_finance, metrics: [outstanding_balance]}
+    same:
+      - note: 显式上个月（时点类取月末）
+        intent: {line: auto_finance, metrics: [outstanding_balance], time: last_month}
+    different:
+      - note: 上上个月
+        intent: {line: auto_finance, metrics: [outstanding_balance], time: month_before_last}
+      - note: 换成在贷户数
+        intent: {line: auto_finance, metrics: [active_borrower_count]}
+  - id: cal-08
+    standard:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+    same:
+      - note: 显式最近 12 个月队列
+        intent:
+          line: auto_finance
+          metrics: [vintage_m3_rate]
+          dimensions: [cohort_month, mob]
+          time: "last_n_months:12"
+      # 首次校准时误标为 different：V04 会自动补齐缺失的账龄轴，两种写法对用户是同一个答案
+      - note: 只写队列轴（账龄轴由校验自动补入）
+        intent: {line: auto_finance, metrics: [vintage_m3_rate], dimensions: [cohort_month]}
+    different:
+      - note: 只看最近 6 个月队列
+        intent:
+          line: auto_finance
+          metrics: [vintage_m3_rate]
+          dimensions: [cohort_month, mob]
+          time: "last_n_months:6"
+      - note: 只看新车贷
+        intent:
+          line: auto_finance
+          metrics: [vintage_m3_rate]
+          dimensions: [cohort_month, mob]
+          filters: [{member: product_type, values: [新车贷]}]
+  - id: cal-09
+    standard:
+      line: parts_credit
+      metrics: [ar_balance]
+      filters: [{member: dealer_grade, values: [A]}]
+    same:
+      - note: 又按等级分组（单值过滤锁死的分组列不携带信息）
+        intent:
+          line: parts_credit
+          metrics: [ar_balance]
+          dimensions: [dealer_grade]
+          filters: [{member: dealer_grade, values: [A]}]
+    different:
+      - note: 换成 B 级
+        intent:
+          line: parts_credit
+          metrics: [ar_balance]
+          filters: [{member: dealer_grade, values: [B]}]
+      - note: 没有等级过滤
+        intent: {line: parts_credit, metrics: [ar_balance]}
+      - note: 不过滤但按等级分组（多出其他等级的行）
+        intent: {line: parts_credit, metrics: [ar_balance], dimensions: [dealer_grade]}
+  - id: cal-10
+    standard:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      time: "last_n_months:6"
+      granularity: month
+    same:
+      - note: 用绝对区间写最近 6 个月
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          time: "2026-06-01..2026-11-30"
+          granularity: month
+    different:
+      - note: 改成季度粒度
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          time: "last_n_months:6"
+          granularity: quarter
+      - note: 只看最近 3 个月
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          time: "last_n_months:3"
+          granularity: month
+      - note: 6 个月合并成一个数
+        intent: {line: auto_finance, metrics: [disbursement_amount], time: "last_n_months:6"}
+  - id: cal-11
+    user: u_channel_huatong
+    standard: {line: auto_finance, metrics: [disbursement_amount]}
+    same:
+      - note: 显式写出自己的两个渠道（与行级范围相同）
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          filters: [{member: channel_sp, values: [SP-华通汽车, SP-联盟4S]}]
+    different:
+      - note: 只看其中一个渠道
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          filters: [{member: channel_sp, values: [SP-华通汽车]}]
+      - note: 换成上季度
+        intent: {line: auto_finance, metrics: [disbursement_amount], time: last_quarter}
+  - id: cal-12
+    user: u_region_east_south
+    standard: {line: parts_credit, metrics: [ar_balance], dimensions: [org_region]}
+    same:
+      - note: 显式上个月
+        intent:
+          line: parts_credit
+          metrics: [ar_balance]
+          dimensions: [org_region]
+          time: last_month
+    different:
+      - note: 只看华东
+        intent:
+          line: parts_credit
+          metrics: [ar_balance]
+          dimensions: [org_region]
+          filters: [{member: org_region, values: [华东]}]
+      - note: 不分大区
+        intent: {line: parts_credit, metrics: [ar_balance]}
+  - id: cal-13
+    standard:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      filters: [{member: score_band, values: [A, B]}]
+    same:
+      - note: 取值顺序颠倒
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          filters: [{member: score_band, values: [B, A]}]
+      - note: 用「不属于 C、D」表达
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          filters: [{member: score_band, op: notEquals, values: [C, D]}]
+    different:
+      - note: 只有 A
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          filters: [{member: score_band, values: [A]}]
+      - note: A、B、C
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          filters: [{member: score_band, values: [A, B, C]}]
+  - id: cal-14
+    standard:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      dimensions: [channel_sp, product_type]
+    same:
+      - note: 分组顺序颠倒
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          dimensions: [product_type, channel_sp]
+    different:
+      - note: 少一个分组维度
+        intent: {line: auto_finance, metrics: [disbursement_amount], dimensions: [channel_sp]}
+      - note: 换一个分组维度
+        intent:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          dimensions: [channel_sp, org_region]
+  - id: cal-15
+    standard: {line: auto_finance, metrics: [disbursement_amount, disbursement_count]}
+    same:
+      - note: 指标顺序颠倒
+        intent: {line: auto_finance, metrics: [disbursement_count, disbursement_amount]}
+    different:
+      - note: 只问金额
+        intent: {line: auto_finance, metrics: [disbursement_amount]}
+      - note: 换了一个指标
+        intent: {line: auto_finance, metrics: [disbursement_amount, avg_disbursement]}

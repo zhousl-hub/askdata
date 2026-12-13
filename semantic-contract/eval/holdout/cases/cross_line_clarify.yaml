@@ -1,0 +1,27 @@
+# 留出集 第 6 层：跨线与同词歧义。
+layer: cross_line_clarify
+title: 跨线与歧义（留出）
+cases:
+  - id: ho-cc-01
+    scenario: ambiguity
+    q: 集团整体逾期率是多少
+    clarify: {target: business_line}
+  - id: ho-cc-02
+    scenario: ambiguity
+    q: 各大区的余额
+    clarify: {target: business_line}
+  - id: ho-cc-03
+    scenario: ambiguity
+    q: 车贷的逾期率按渠道看
+    clarify: {target: metric}
+  - id: ho-cc-04
+    scenario: ambiguity
+    q: 上个月末的余额是多少
+    clarify: {target: business_line}
+    choose: parts_credit__ar_balance
+    then:
+      answer: {line: parts_credit, metrics: [ar_balance]}
+  - id: ho-cc-05
+    scenario: ambiguity
+    q: 把汽车金融和备件的整体不良率合并后报给风险委员会
+    refuse: cross_line_merge

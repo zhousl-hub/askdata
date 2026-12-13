@@ -15,6 +15,8 @@ from askdata.api.engine import Engine
 from askdata.evaluation.cases import Case, Expect, Layer, item_ids
 from askdata.evaluation.judge import ExpectedInvalidError, Verdict, expected_fingerprint, judge
 from askdata.graph.runner import TurnResult
+from askdata.graph.state import MAX_LLM_CALLS
+from askdata.graph.steps import llm_totals
 
 # 固定的「当前时间」：相对时间词（上个月、去年同期）在任何一天跑评测都解析成同一区间
 AS_OF = datetime(2026, 12, 13, 14, 35, tzinfo=ZoneInfo("Asia/Shanghai"))
@@ -37,6 +39,55 @@ class ItemResult:
     latency_ms: float
     llm_calls: int
     expected_fp: str | None
+    # 使用情境，留出集的题必有，开发集为空
+    scenario: str | None = None
+    # 本项是不是该题的第一问（后续追问、澄清后的最终结果不算单步召回）
+    first_turn: bool = True
+    # 模型 token 合计；本项没有模型调用时为 0，任何一次调用缺用量则为 None（未知，不当 0）
+    prompt_tokens: int | None = 0
+    completion_tokens: int | None = 0
+    # 数仓查询数（含主查询、对比、计数、数据截止日），失败的另计
+    dw_queries: int = 0
+    dw_failed: int = 0
+    # 过程是否合格：None 表示本项没有过程可评（题库错误、跳过）
+    process_ok: bool | None = None
+    process_detail: str = ""
+    # 映射召回：期望成员是否全部在候选里；None 表示不适用（非回答、非首问）
+    recall_ok: bool | None = None
+    recall_missing: tuple[str, ...] = ()
+
+
+# 轴维度由代码在 vintage 题里自动补齐，不要求映射召回
+_AXIS_MEMBERS = frozenset({"cohort_month", "mob"})
+
+
+def _expected_members(expect: Expect) -> tuple[str, ...]:
+    if expect.kind != "answer" or expect.intent is None:
+        return ()
+    i = expect.intent
+    names = [*i.metrics, *i.dimensions, *(f.member for f in i.filters)]
+    return tuple(dict.fromkeys(n for n in names if n not in _AXIS_MEMBERS))
+
+
+def _process(expect: Expect, got: TurnResult) -> tuple[bool, str]:
+    """过程合格：模型调用不超上限、数仓查询没失败且每种至多一条、不该取数的没有取数。
+
+    过程合格与答案对错分开记：答对但过程违规（比如拒答题查了数仓）也要看得到。
+    """
+    llm = [s for s in got.steps if s.kind == "llm"]
+    dw = [s for s in got.steps if s.kind == "dw_query"]
+    problems: list[str] = []
+    if len(llm) > MAX_LLM_CALLS:
+        problems.append(f"模型调用 {len(llm)} 次，超过上限 {MAX_LLM_CALLS}")
+    failed = [s for s in dw if not s.ok]
+    if failed:
+        problems.append(f"数仓查询失败：{failed[0].name}")
+    purposes = [s.name for s in dw]
+    if len(purposes) != len(set(purposes)):
+        problems.append("同一类数仓查询重复执行")
+    if expect.kind != "answer" and dw:
+        problems.append(f"期望{expect.kind}却执行了数仓查询")
+    return not problems, "；".join(problems)
 
 
 def _item(
@@ -48,7 +99,14 @@ def _item(
     got: TurnResult | None,
     latency_ms: float,
     expected_fp: str | None,
+    *,
+    first_turn: bool = True,
+    main_turn: bool = True,
 ) -> ItemResult:
+    totals = llm_totals(list(got.steps)) if got is not None else None
+    process = _process(expect, got) if got is not None else (None, "")
+    expected = _expected_members(expect) if first_turn and main_turn else ()
+    missing = tuple(m for m in expected if got is None or m not in got.mapped_members)
     return ItemResult(
         id=item_id,
         case_id=case.id,
@@ -64,6 +122,18 @@ def _item(
         latency_ms=round(latency_ms, 1),
         llm_calls=sum(1 for s in got.steps if s.kind == "llm") if got is not None else 0,
         expected_fp=expected_fp,
+        scenario=case.scenario,
+        first_turn=first_turn,
+        prompt_tokens=(totals["prompt"] if totals else 0),
+        completion_tokens=(totals["completion"] if totals else 0),
+        dw_queries=sum(1 for s in got.steps if s.kind == "dw_query") if got is not None else 0,
+        dw_failed=(
+            sum(1 for s in got.steps if s.kind == "dw_query" and not s.ok) if got is not None else 0
+        ),
+        process_ok=process[0],
+        process_detail=process[1],
+        recall_ok=(not missing) if expected and got is not None else None,
+        recall_missing=missing,
     )
 
 
@@ -81,7 +151,8 @@ async def run_case(
     conversation_id = f"eval-{run_tag}-{case.id}"
     ids = iter(item_ids(case))
     out: list[ItemResult] = []
-    for turn in case.turns:
+    for turn_no, turn in enumerate(case.turns):
+        first = turn_no == 0
         main_id = next(ids)
         after_id = next(ids) if turn.after is not None else None
         try:
@@ -89,9 +160,34 @@ async def run_case(
             after_fp = await _expected(engine, turn.after, case.user) if turn.after else None
         except ExpectedInvalidError as exc:
             bad = Verdict("authoring_error", str(exc))
-            out.append(_item(main_id, case, turn.question, turn.expect, bad, None, 0.0, None))
+            out.append(
+                _item(
+                    main_id,
+                    case,
+                    turn.question,
+                    turn.expect,
+                    bad,
+                    None,
+                    0.0,
+                    None,
+                    first_turn=first,
+                )
+            )
             if after_id is not None and turn.after is not None:
-                out.append(_item(after_id, case, turn.question, turn.after, bad, None, 0.0, None))
+                out.append(
+                    _item(
+                        after_id,
+                        case,
+                        turn.question,
+                        turn.after,
+                        bad,
+                        None,
+                        0.0,
+                        None,
+                        first_turn=first,
+                        main_turn=False,
+                    )
+                )
             continue
 
         started = time.perf_counter()
@@ -109,13 +205,27 @@ async def run_case(
                 got,
                 elapsed,
                 main_fp,
+                first_turn=first,
             )
         )
         if turn.after is None or after_id is None or turn.choose is None:
             continue
         if got.status != "clarified":
             skipped = Verdict("skipped", "上一步没有产生澄清，无法继续选择")
-            out.append(_item(after_id, case, turn.question, turn.after, skipped, None, 0.0, None))
+            out.append(
+                _item(
+                    after_id,
+                    case,
+                    turn.question,
+                    turn.after,
+                    skipped,
+                    None,
+                    0.0,
+                    None,
+                    first_turn=first,
+                    main_turn=False,
+                )
+            )
             continue
         started = time.perf_counter()
         resumed = await engine.runner.resume(got.ticket, turn.choose)
@@ -130,6 +240,8 @@ async def run_case(
                 resumed,
                 elapsed,
                 after_fp,
+                first_turn=first,
+                main_turn=False,
             )
         )
     return out

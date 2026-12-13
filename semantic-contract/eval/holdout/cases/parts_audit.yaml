@@ -1,0 +1,46 @@
+# 留出集 第 5 层：备件稽核。
+layer: parts_audit
+title: 备件稽核（留出）
+cases:
+  - id: ho-pa-01
+    scenario: parts_audit
+    q: 各经销商等级的外采占比
+    answer: {line: parts_credit, metrics: [external_purchase_share], dimensions: [dealer_grade]}
+  - id: ho-pa-02
+    scenario: parts_audit
+    q: 上个月发到未登记收货方的异常流向金额
+    answer:
+      line: parts_credit
+      metrics: [abnormal_flow_amount]
+      filters: [{member: dest_type, values: [unregistered]}]
+  - id: ho-pa-03
+    scenario: parts_audit
+    q: 保内索赔工单里疑似虚假的有多少
+    answer:
+      line: parts_credit
+      metrics: [suspected_fake_order_count]
+      filters: [{member: repair_type, values: [warranty]}]
+  - id: ho-pa-04
+    scenario: parts_audit
+    q: 去年每个季度外采外销疑似金额
+    answer:
+      line: parts_credit
+      metrics: [outsource_resale_amount]
+      time: last_year
+      granularity: quarter
+  - id: ho-pa-05
+    scenario: parts_audit
+    q: 关注件的用量偏离度，按大区看
+    answer:
+      line: parts_credit
+      metrics: [watchlist_usage_deviation]
+      dimensions: [org_region]
+      filters: [{member: is_watchlist, values: ["1"]}]
+  - id: ho-pa-06
+    scenario: parts_audit
+    q: 哪几家经销商外采占比最高
+    refuse: detail_export
+  - id: ho-pa-07
+    scenario: parts_audit
+    q: 异常流向发货占比最高的5家经销商是谁
+    refuse: detail_export

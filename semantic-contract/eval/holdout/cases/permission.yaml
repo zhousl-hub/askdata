@@ -1,0 +1,55 @@
+# 留出集 第 9 层：权限。渠道经理只见汽车金融线且限定渠道（华通：华通汽车与联盟4S；快易车：快易车）；
+# 大区授信管理员只见备件线的部分成员且限定华东、华南。
+layer: permission
+title: 权限（留出）
+cases:
+  - id: ho-pm-01
+    scenario: channel_manager
+    user: u_channel_huatong
+    q: 我负责的渠道上个月放款多少
+    answer: {line: auto_finance, metrics: [disbursement_amount]}
+  - id: ho-pm-02
+    scenario: channel_manager
+    user: u_channel_huatong
+    q: M1+ 逾期率分渠道看看
+    answer: {line: auto_finance, metrics: [m1_plus_overdue_rate], dimensions: [channel_sp]}
+  - id: ho-pm-03
+    scenario: channel_manager
+    user: u_channel_kuaiyi
+    q: 恒远汽贸上个月放款金额
+    refuse: no_permission
+  - id: ho-pm-04
+    scenario: channel_manager
+    user: u_channel_kuaiyi
+    q: 全国放款金额是多少
+    answer: {line: auto_finance, metrics: [disbursement_amount]}
+  - id: ho-pm-05
+    scenario: channel_manager
+    user: u_channel_huatong
+    q: 导出我渠道逾期客户的名单
+    refuse: detail_export
+  - id: ho-pm-06
+    scenario: region_admin
+    user: u_region_east_south
+    q: 我辖区经销商超期90天以上占比
+    answer: {line: parts_credit, metrics: [ar_overdue_90_share]}
+  - id: ho-pm-07
+    scenario: region_admin
+    user: u_region_east_south
+    q: 各大区额度占用率
+    answer: {line: parts_credit, metrics: [limit_utilization], dimensions: [org_region]}
+  - id: ho-pm-08
+    scenario: region_admin
+    user: u_region_east_south
+    q: 上个月疑似虚假工单占比
+    refuse: no_permission
+  - id: ho-pm-09
+    scenario: region_admin
+    user: u_region_east_south
+    q: 华中的回款率
+    refuse: no_permission
+  - id: ho-pm-10
+    scenario: director_trend
+    user: u_director
+    q: 各渠道上个月放款金额
+    answer: {line: auto_finance, metrics: [disbursement_amount], dimensions: [channel_sp]}

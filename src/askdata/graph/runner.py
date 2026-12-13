@@ -67,11 +67,25 @@ class TurnResult:
     answer: Answer | None
     evidence: Evidence | None
     steps: tuple[Step, ...]
+    # 映射阶段召回的成员名（指标、维度，含取值所属维度），评测的单步指标用
+    mapped_members: tuple[str, ...]
     timings_ms: dict[str, float]
 
 
 def _to_result(ticket: str, values: dict[str, Any]) -> TurnResult:
     plan = values.get("plan")
+    cs = values.get("cs")
+    mapped = (
+        tuple(
+            dict.fromkeys(
+                [c.name for c in cs.metrics]
+                + [c.name for c in cs.dimensions]
+                + [v.dimension for v in cs.values]
+            )
+        )
+        if cs is not None
+        else ()
+    )
     status = values["status"]
     compiled = values.get("compiled")
     return TurnResult(
@@ -93,6 +107,7 @@ def _to_result(ticket: str, values: dict[str, Any]) -> TurnResult:
         answer=values.get("answer"),
         evidence=values.get("evidence"),
         steps=tuple(values.get("steps", ())),
+        mapped_members=mapped,
         timings_ms=dict(values.get("timings", {})),
     )
 

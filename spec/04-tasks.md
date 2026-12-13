@@ -99,6 +99,16 @@
 | T31 合同发布记录 | 07 的 3.2、M1。可改：`jobs/build_index.py`、`migrations/` | `contract_release` 表；每次构建索引写一条，含变更成员清单 | 连续两次构建的记录；对合同做一处改动后的成员差异（见 05） | 完成 |
 | T32 回放展示步骤 | 07 第四章末段。可改：`src/askdata/api/ops.py`、`web/src/ops/` | 回放接口返回 `ticket`、`resumed_from`、`detail`、`steps` 与同一提问的全部轮次；界面按顺序展示步骤、失败说明与同一提问的轮次 | 浏览器里回放一条澄清恢复后的轮次（见 05） | 完成 |
 
+### 第 9 轮 评估体系
+
+依据 `08-evaluation.md`。这一轮是流程第 9 步（评估体系）的实施，同样不在原来规划的七轮之内。
+
+| 任务 | 依据与可改范围 | 具体产物 | 完成证据 | 状态 |
+|---|---|---|---|---|
+| T33 过程与单步指标 | 08 第二、三章。可改：`src/askdata/evaluation/`（`runner.py`、`report.py`）、`src/askdata/graph/runner.py`（`TurnResult` 增加 `mapped_members`） | 逐项记录任务过程合格与否、数仓查询数、token 用量（未知为 None）、映射召回；报告增加任务完成率、过程合格率、数仓查询正确率、每项 token、最大耗时、映射召回、规则准确率、模型意图准确率与分情境统计 | 开发集串行评测的完整报告（见 `05-acceptance.md`） | 完成 |
+| T34 留出集与情境 | 08 第四章。可改：`semantic-contract/eval/holdout/`、`evaluation/cases.py`（`scenario` 字段）、`evaluation/__main__.py`（`--set holdout`）、`gate.py`、`Makefile` | 9 个使用情境；70 题 83 项留出集，每题标注情境；独立的金标准；与开发集及已验证示例的重叠检查；基线与门禁拒绝留出集 | `eval-holdout-check` 输出；两次串行运行的报告；曝光记录（见 08 的 4.6） | 完成 |
+| T35 评价器校准 | 08 第五章。可改：`evaluation/calibrate.py`、`semantic-contract/eval/calibration.yaml`、`__main__.py`、`Makefile` | 15 组 57 个已知对错的样本；`calibrate` 命令输出误杀率与误放率，已知局限单列 | 校准输出，含误放样本的归因（见 08 的 5.3） | 完成 |
+
 ## 任务卡（交接给 Coding Agent 时填写）
 
 每次只交一张。下面是第 1 轮 T02 的示例，其余任务照此格式填写。

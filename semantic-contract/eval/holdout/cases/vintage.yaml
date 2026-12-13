@@ -1,0 +1,50 @@
+# 留出集 第 4 层：vintage。队列指标必须带队列与账龄两个轴，默认最近 12 个月队列，不支持对比。
+layer: vintage
+title: vintage（留出）
+cases:
+  - id: ho-vt-01
+    scenario: cohort
+    q: 4月放款的队列，M3+ 在 MOB6 是多少
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      time: "2026-04-01..2026-04-30"
+      filters: [{member: mob, values: ["6"]}]
+  - id: ho-vt-02
+    scenario: cohort
+    q: 华北大区最近9个月队列的 vintage M3+
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      time: "last_n_months:9"
+      filters: [{member: org_region, values: [华北]}]
+  - id: ho-vt-03
+    scenario: cohort
+    q: 评分 D 段客户的账龄不良率曲线
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      filters: [{member: score_band, values: [D]}]
+  - id: ho-vt-04
+    scenario: cohort
+    q: 联盟4S 渠道的队列不良率
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      filters: [{member: channel_sp, values: [SP-联盟4S]}]
+  - id: ho-vt-05
+    scenario: cohort
+    q: 去年上半年放款的 vintage 表现
+    answer:
+      line: auto_finance
+      metrics: [vintage_m3_rate]
+      dimensions: [cohort_month, mob]
+      time: "2025-01-01..2025-06-30"
+  - id: ho-vt-06
+    scenario: cohort
+    q: vintage M3+ 不良率和去年同期比怎么样
+    refuse: compare_not_supported

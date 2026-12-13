@@ -14,6 +14,9 @@ from askdata.evaluation.runner import ItemResult
 EVAL_ROOT = Path(__file__).resolve().parents[3] / "semantic-contract" / "eval"
 GOLDEN_PATH = EVAL_ROOT / "golden.json"
 BASELINE_PATH = EVAL_ROOT / "baseline.json"
+# 留出集：独立的题目目录与金标准，不进基线与门禁
+HOLDOUT_CASES_DIR = EVAL_ROOT / "holdout" / "cases"
+HOLDOUT_GOLDEN_PATH = EVAL_ROOT / "holdout" / "golden.json"
 
 
 def load_golden(path: Path = GOLDEN_PATH) -> dict[str, str]:

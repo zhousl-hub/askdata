@@ -1,0 +1,59 @@
+# 留出集 第 3 层：时间语义。今天固定为 2026-12-13，数仓数据到 2026-11。
+layer: time_semantics
+title: 时间语义（留出）
+cases:
+  - id: ho-ts-01
+    scenario: director_trend
+    q: 最近一年每个月的放款金额趋势
+    answer:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      time: "last_n_months:12"
+      granularity: month
+  - id: ho-ts-02
+    scenario: director_trend
+    q: 在贷余额环比情况
+    answer:
+      line: auto_finance
+      metrics: [outstanding_balance]
+      time: last_month
+      compare: mom
+  - id: ho-ts-03
+    scenario: director_trend
+    q: 今年每个季度的放款笔数
+    answer:
+      line: auto_finance
+      metrics: [disbursement_count]
+      time: year_to_date
+      granularity: quarter
+  - id: ho-ts-04
+    scenario: director_trend
+    q: 上个月申请件数和去年同期比怎么样
+    answer:
+      line: auto_finance
+      metrics: [application_count]
+      time: last_month
+      compare: yoy
+  - id: ho-ts-05
+    scenario: director_trend
+    q: 最近3个月每个月的授信通过率
+    answer:
+      line: auto_finance
+      metrics: [approval_rate]
+      time: "last_n_months:3"
+      granularity: month
+  - id: ho-ts-06
+    scenario: director_trend
+    q: 2026年二季度的回款率
+    answer:
+      line: parts_credit
+      metrics: [collection_rate]
+      time: "2026-04-01..2026-06-30"
+  - id: ho-ts-07
+    scenario: director_trend
+    q: 去年全年的回款率
+    answer: {line: parts_credit, metrics: [collection_rate], time: last_year}
+  - id: ho-ts-08
+    scenario: out_of_bounds
+    q: 放款金额按天看，最近两年的
+    refuse: range_too_long

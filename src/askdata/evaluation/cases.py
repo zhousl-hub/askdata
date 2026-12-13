@@ -48,6 +48,32 @@ LAYERS: tuple[Layer, ...] = (
     "permission",
 )
 MIN_CASES_PER_LAYER = 15
+
+# 使用情境（spec/08-evaluation.md 第四章）。留出集的每道题必须标注其一，开发集可不标
+Scenario = Literal[
+    "analyst_slice",
+    "director_trend",
+    "cohort",
+    "channel_manager",
+    "region_admin",
+    "parts_audit",
+    "ambiguity",
+    "out_of_bounds",
+    "followup",
+]
+SCENARIOS: tuple[Scenario, ...] = (
+    "analyst_slice",
+    "director_trend",
+    "cohort",
+    "channel_manager",
+    "region_admin",
+    "parts_audit",
+    "ambiguity",
+    "out_of_bounds",
+    "followup",
+)
+# 留出集每个情境至少的题数：再少，情境通过率只是几道题的偶然
+MIN_CASES_PER_SCENARIO = 4
 DEFAULT_CASES_DIR = Path(__file__).resolve().parents[3] / "semantic-contract" / "eval" / "cases"
 
 _RELATIVE_WITH_N = ("last_n_days", "last_n_months")
@@ -82,6 +108,8 @@ class Case:
     layer: Layer
     user: str
     turns: tuple[Turn, ...]
+    # 使用情境（08-evaluation.md 第四章）。开发集的题没有标注，留出集的题必须标注
+    scenario: Scenario | None = None
 
 
 # ---------------------------------------------------------------------------
@@ -139,13 +167,14 @@ class _RawTurn(_RawOutcome):
 class _RawCase(_Raw):
     id: str
     user: str | None = None
+    scenario: Scenario | None = None
     turns: list[_RawTurn]
 
     @model_validator(mode="before")
     @classmethod
     def _flatten_single_turn(cls, data: Any) -> Any:
         if isinstance(data, dict) and "turns" not in data:
-            head = {k: data[k] for k in ("id", "user") if k in data}
+            head = {k: data[k] for k in ("id", "user", "scenario") if k in data}
             rest = {k: v for k, v in data.items() if k not in head}
             return head | {"turns": [rest]}
         return data
@@ -224,7 +253,7 @@ def load_file(path: Path) -> list[Case]:
             turns = tuple(_turn(t) for t in c.turns)
         except ValueError as exc:
             raise CaseError(f"{path.name} 题 {c.id}: {exc}") from exc
-        cases.append(Case(c.id, raw.layer, c.user or raw.user, turns))
+        cases.append(Case(c.id, raw.layer, c.user or raw.user, turns, c.scenario))
     return cases
 
 

@@ -1,0 +1,76 @@
+# 留出集 第 2 层：过滤与分组。
+layer: filter_group
+title: 过滤与分组（留出）
+cases:
+  - id: ho-fg-01
+    scenario: analyst_slice
+    q: FPD30 首逾率按渠道拆一下
+    answer: {line: auto_finance, metrics: [fpd30_rate], dimensions: [channel_sp]}
+  - id: ho-fg-02
+    scenario: analyst_slice
+    q: 10 月份各产品类型放款金额
+    answer:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      dimensions: [product_type]
+      time: "2026-10-01..2026-10-31"
+  - id: ho-fg-03
+    scenario: analyst_slice
+    q: 华东大区上个月放款多少笔
+    answer:
+      line: auto_finance
+      metrics: [disbursement_count]
+      filters: [{member: org_region, values: [华东]}]
+  - id: ho-fg-04
+    scenario: analyst_slice
+    q: 二手车贷这半年每个月的放款金额
+    answer:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      time: "last_n_months:6"
+      granularity: month
+      filters: [{member: product_type, values: [二手车贷]}]
+  - id: ho-fg-05
+    scenario: analyst_slice
+    q: 上个月放款金额最高的3个渠道
+    answer:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      dimensions: [channel_sp]
+      order: {member: disbursement_amount, direction: desc}
+      limit: 3
+  - id: ho-fg-06
+    scenario: analyst_slice
+    q: 评分 D 段客户的 M1+ 逾期率
+    answer:
+      line: auto_finance
+      metrics: [m1_plus_overdue_rate]
+      filters: [{member: score_band, values: [D]}]
+  - id: ho-fg-07
+    scenario: analyst_slice
+    q: 各车系放款金额排名前5
+    answer:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      dimensions: [brand_series]
+      order: {member: disbursement_amount, direction: desc}
+      limit: 5
+  - id: ho-fg-08
+    scenario: analyst_slice
+    q: 除了直营线上，各渠道上个月放款金额是多少
+    answer:
+      line: auto_finance
+      metrics: [disbursement_amount]
+      dimensions: [channel_sp]
+      filters: [{member: channel_sp, op: notEquals, values: [SP-直营线上]}]
+  - id: ho-fg-09
+    scenario: analyst_slice
+    q: A 级经销商的超期应收余额
+    answer:
+      line: parts_credit
+      metrics: [ar_overdue_balance]
+      filters: [{member: dealer_grade, values: [A]}]
+  - id: ho-fg-10
+    scenario: analyst_slice
+    q: 各账期类型的应收账款余额
+    answer: {line: parts_credit, metrics: [ar_balance], dimensions: [term_type]}

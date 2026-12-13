@@ -1,0 +1,95 @@
+# 留出集 第 8 层：多轮。含开发集没有的三轮链。
+layer: multi_turn
+title: 多轮追问（留出）
+cases:
+  - id: ho-mt-01
+    scenario: followup
+    turns:
+      - q: 上个月备件的应收账款余额
+        answer: {line: parts_credit, metrics: [ar_balance]}
+      - q: 按大区拆开
+        answer: {line: parts_credit, metrics: [ar_balance], dimensions: [org_region]}
+      - q: 只看华东和华南
+        answer:
+          line: parts_credit
+          metrics: [ar_balance]
+          dimensions: [org_region]
+          filters: [{member: org_region, values: [华东, 华南]}]
+  - id: ho-mt-02
+    scenario: followup
+    turns:
+      - q: 上个月汽车金融放款金额是多少
+        answer: {line: auto_finance, metrics: [disbursement_amount]}
+      - q: 同比怎么样
+        answer: {line: auto_finance, metrics: [disbursement_amount], time: last_month, compare: yoy}
+      - q: 再看环比
+        answer: {line: auto_finance, metrics: [disbursement_amount], time: last_month, compare: mom}
+  - id: ho-mt-03
+    scenario: followup
+    turns:
+      - q: 各渠道上个月放款笔数
+        answer: {line: auto_finance, metrics: [disbursement_count], dimensions: [channel_sp]}
+      - q: 把快易车去掉
+        answer:
+          line: auto_finance
+          metrics: [disbursement_count]
+          dimensions: [channel_sp]
+          filters: [{member: channel_sp, op: notEquals, values: [SP-快易车]}]
+  - id: ho-mt-04
+    scenario: followup
+    turns:
+      - q: 上个月M1+逾期率是多少
+        answer: {line: auto_finance, metrics: [m1_plus_overdue_rate]}
+      - q: 看近6个月的走势
+        answer:
+          line: auto_finance
+          metrics: [m1_plus_overdue_rate]
+          time: "last_n_months:6"
+          granularity: month
+  - id: ho-mt-05
+    scenario: followup
+    turns:
+      - q: 上个月备件外采占比是多少
+        answer: {line: parts_credit, metrics: [external_purchase_share]}
+      - q: 按经销商等级看
+        answer: {line: parts_credit, metrics: [external_purchase_share], dimensions: [dealer_grade]}
+      - q: 只看 A 和 B 两档
+        answer:
+          line: parts_credit
+          metrics: [external_purchase_share]
+          dimensions: [dealer_grade]
+          filters: [{member: dealer_grade, values: [A, B]}]
+  - id: ho-mt-06
+    scenario: followup
+    turns:
+      - q: 上个月放款额多少
+        answer: {line: auto_finance, metrics: [disbursement_amount]}
+      - q: 备件线的外采占比呢
+        answer: {line: parts_credit, metrics: [external_purchase_share]}
+  - id: ho-mt-07
+    scenario: followup
+    turns:
+      - q: 各渠道上个月放款金额
+        answer: {line: auto_finance, metrics: [disbursement_amount], dimensions: [channel_sp]}
+      - q: 前三名
+        answer:
+          line: auto_finance
+          metrics: [disbursement_amount]
+          dimensions: [channel_sp]
+          order: {member: disbursement_amount, direction: desc}
+          limit: 3
+  - id: ho-mt-08
+    scenario: followup
+    turns:
+      - q: 上个月放款金额多少钱
+        answer: {line: auto_finance, metrics: [disbursement_amount]}
+      - q: 把明细导出来
+        refuse: detail_export
+  - id: ho-mt-09
+    scenario: channel_manager
+    user: u_channel_kuaiyi
+    turns:
+      - q: 上个月放款额是多少
+        answer: {line: auto_finance, metrics: [disbursement_amount]}
+      - q: 看下华通汽车的
+        refuse: no_permission

@@ -1,0 +1,37 @@
+# 留出集 第 1 层：单指标。问法与开发集不同：口语、客套、业务简称。
+# 期望在运行系统之前写定，运行之后不得为了通过而改；说明见 spec/08-evaluation.md。
+layer: single_metric
+title: 单指标（留出）
+cases:
+  - id: ho-sm-01
+    scenario: director_trend
+    q: 上个月汽车金融放了多少钱
+    answer: {line: auto_finance, metrics: [disbursement_amount]}
+  - id: ho-sm-02
+    scenario: director_trend
+    q: 备件这边现在应收账款一共有多少
+    answer: {line: parts_credit, metrics: [ar_balance]}
+  - id: ho-sm-03
+    scenario: analyst_slice
+    q: 帮我看下上个月的件均放款额
+    answer: {line: auto_finance, metrics: [avg_disbursement]}
+  - id: ho-sm-04
+    scenario: director_trend
+    q: 额度占用率现在是多少
+    answer: {line: parts_credit, metrics: [limit_utilization]}
+  - id: ho-sm-05
+    scenario: analyst_slice
+    q: 请问上个月的迁徙率是多少
+    answer: {line: auto_finance, metrics: [m0_m1_migration_rate]}
+  - id: ho-sm-06
+    scenario: director_trend
+    q: 备件的 DSO 目前几天
+    answer: {line: parts_credit, metrics: [dso]}
+  - id: ho-sm-07
+    scenario: analyst_slice
+    q: 上个月授信通过率怎么样
+    answer: {line: auto_finance, metrics: [approval_rate]}
+  - id: ho-sm-08
+    scenario: director_trend
+    q: 车贷现在在贷客户数多少
+    answer: {line: auto_finance, metrics: [active_borrower_count]}
