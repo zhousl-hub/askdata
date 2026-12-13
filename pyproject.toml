@@ -14,6 +14,7 @@ dependencies = [
     "pydantic-settings>=2.4",
     "psycopg[binary,pool]>=3.2",
     "structlog>=24.4",
+    "pyyaml>=6.0.4",
 ]
 
 [dependency-groups]
@@ -25,6 +26,7 @@ dev = [
     "httpx>=0.27",
     "sqlfluff>=3.2",
     "pre-commit>=4.0",
+    "types-pyyaml>=6.0.12.20261206",
 ]
 # 数据库迁移：只在部署与开发时使用，服务运行时不依赖
 migrate = [

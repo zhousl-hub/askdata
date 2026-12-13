@@ -1,0 +1,447 @@
+# 主线 A：汽车金融。度量清单依据 spec/03-contracts.md 1.4
+# owner 为占位角色，待落到具体负责人（Q16）；描述措辞同样待负责人签字
+line: auto_finance
+
+tables:
+  af_dim_customer:
+    { kind: dim, grain: 客户, key: customer_id }
+  af_fct_application:
+    { kind: fact, grain: 申请, subject_column: customer_id }
+  af_fct_disbursement:
+    { kind: fact, grain: 借据, subject_column: customer_id }
+  af_fct_loan_snapshot:
+    { kind: fact, grain: 借据 x 账期月, subject_column: customer_id }
+
+joins:
+  customer:
+    fact_tables: [af_fct_application, af_fct_disbursement, af_fct_loan_snapshot]
+    key: customer_id
+    to_table: af_dim_customer
+    to_key: customer_id
+
+dimensions:
+  channel_sp:
+    title: 渠道
+    description: 放款时点的合作渠道（SP），放款后不随客户变化
+    aliases: [渠道, SP, 渠道商, 合作渠道]
+    columns:
+      af_fct_application: channel_sp
+      af_fct_disbursement: channel_sp
+      af_fct_loan_snapshot: channel_sp
+    value_source: { table: af_fct_disbursement, column: channel_sp }
+
+  product_type:
+    title: 产品类型
+    description: 新车贷或二手车贷
+    aliases: [产品, 产品类型, 贷款产品]
+    columns:
+      af_fct_application: product_type
+      af_fct_disbursement: product_type
+      af_fct_loan_snapshot: product_type
+    value_source: { table: af_fct_disbursement, column: product_type }
+
+  brand_series:
+    title: 车系
+    description: 放款车辆所属的品牌车系
+    aliases: [车系, 品牌车系, 品牌]
+    columns:
+      af_fct_disbursement: brand_series
+      af_fct_loan_snapshot: brand_series
+    value_source: { table: af_fct_disbursement, column: brand_series }
+
+  score_band:
+    title: 评分段
+    description: 申请时点的信用评分分段，A 最优、D 最差
+    aliases: [评分段, 信用评分段, 评分档]
+    columns:
+      af_fct_application: score_band
+      af_fct_disbursement: score_band
+      af_fct_loan_snapshot: score_band
+    value_source: { table: af_fct_disbursement, column: score_band }
+
+  down_payment_band:
+    title: 首付比例段
+    description: 放款时点的首付比例分段
+    aliases: [首付比例, 首付段, 首付比例段]
+    columns:
+      af_fct_disbursement: down_payment_band
+      af_fct_loan_snapshot: down_payment_band
+    value_source: { table: af_fct_disbursement, column: down_payment_band }
+
+  org_region:
+    title: 组织大区
+    description: 业务归属的组织大区
+    aliases: [大区, 区域, 组织区域, 分公司区域]
+    columns:
+      af_fct_application: org_region
+      af_fct_disbursement: org_region
+      af_fct_loan_snapshot: org_region
+    value_source: { table: af_fct_disbursement, column: org_region }
+
+  term_months:
+    title: 贷款期限
+    description: 贷款期数，单位月
+    aliases: [期限, 贷款期限, 期数]
+    columns:
+      af_fct_disbursement: term_months
+    value_source: { table: af_fct_disbursement, column: term_months }
+
+  decision:
+    title: 审批结果
+    description: 授信审批的结论，通过或拒绝
+    aliases: [审批结果, 审批结论, 授信结果]
+    columns:
+      af_fct_application: decision
+    value_source: { table: af_fct_application, column: decision }
+    value_labels: { approve: 通过, reject: 拒绝 }
+
+  reject_reason:
+    title: 拒绝原因
+    description: 审批拒绝时的主要原因，审批通过的申请为空
+    aliases: [拒绝原因, 拒贷原因]
+    columns:
+      af_fct_application: reject_reason
+    value_source: { table: af_fct_application, column: reject_reason }
+
+  overdue_stage:
+    title: 逾期阶段
+    description: 借据当月所处的逾期阶段，0 正常，1 到 4 为 M1 到 M4+，9 为已核销
+    aliases: [逾期阶段, 逾期档位, 逾期等级]
+    columns:
+      af_fct_loan_snapshot: overdue_stage_level
+    value_source: { table: af_fct_loan_snapshot, column: overdue_stage_level }
+    value_labels:
+      "0": 正常
+      "1": M1（逾期 1 到 30 天）
+      "2": M2（逾期 31 到 60 天）
+      "3": M3（逾期 61 到 90 天）
+      "4": M4+（逾期 91 天以上）
+      "9": 已核销
+
+  cohort_month:
+    title: 放款月份（队列）
+    description: 借据的放款月份，vintage 分析的队列轴
+    aliases: [放款月份, 队列月份, 队列, 放款月]
+    role: cohort
+    columns:
+      af_fct_loan_snapshot: cohort_month
+
+  mob:
+    title: 账龄（MOB）
+    description: 账期月与放款月的月差，vintage 分析的账龄轴
+    aliases: [账龄, MOB, 放款后月数]
+    role: age
+    columns:
+      af_fct_loan_snapshot: mob
+
+  city:
+    title: 客户城市
+    description: 客户所在城市，取自客户维表
+    aliases: [城市, 客户城市]
+    columns:
+      af_fct_application: { join: customer, column: city }
+      af_fct_disbursement: { join: customer, column: city }
+      af_fct_loan_snapshot: { join: customer, column: city }
+    value_source: { table: af_dim_customer, column: city }
+
+  province:
+    title: 客户省份
+    description: 客户所在省份，取自客户维表
+    aliases: [省份, 客户省份]
+    columns:
+      af_fct_application: { join: customer, column: province }
+      af_fct_disbursement: { join: customer, column: province }
+      af_fct_loan_snapshot: { join: customer, column: province }
+    value_source: { table: af_dim_customer, column: province }
+
+  customer_type:
+    title: 客户类型
+    description: 自然人或个体工商户
+    aliases: [客户类型, 客群]
+    columns:
+      af_fct_application: { join: customer, column: customer_type }
+      af_fct_disbursement: { join: customer, column: customer_type }
+      af_fct_loan_snapshot: { join: customer, column: customer_type }
+    value_source: { table: af_dim_customer, column: customer_type }
+    value_labels: { individual: 自然人, soho: 个体工商户 }
+
+  age_band:
+    title: 年龄段
+    description: 客户年龄分段
+    aliases: [年龄段, 年龄分段, 年龄]
+    columns:
+      af_fct_application: { join: customer, column: age_band }
+      af_fct_disbursement: { join: customer, column: age_band }
+      af_fct_loan_snapshot: { join: customer, column: age_band }
+    value_source: { table: af_dim_customer, column: age_band }
+
+measures:
+  application_count:
+    code: A01
+    title: 申请件数
+    description: 统计期内的授信申请记录数，按申请日期归属
+    type: count
+    table: af_fct_application
+    component: { agg: count }
+    aliases: [申请件数, 申请量, 进件量, 进件数]
+    owner: 汽车金融授信审批口径负责人
+    time_semantics: period
+    time_dimension: apply_date
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom, pop]
+    subject_count_measure: subject_count__af_fct_application
+
+  approval_rate:
+    code: A02
+    title: 授信通过率
+    description: 统计期内审批通过的申请数除以申请总数，按申请日期归属
+    type: ratio
+    table: af_fct_application
+    numerator:
+      { agg: count, filters: [{ column: decision, op: "=", value: approve }] }
+    denominator: { agg: count }
+    aliases: [授信通过率, 通过率, 审批通过率]
+    owner: 汽车金融授信审批口径负责人
+    time_semantics: period
+    time_dimension: apply_date
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom, pop]
+    subject_count_measure: subject_count__af_fct_application
+
+  avg_disbursement:
+    code: A03
+    title: 件均放款额
+    description: 统计期内放款总额除以放款笔数，按放款日期归属
+    type: ratio
+    table: af_fct_disbursement
+    numerator: { agg: sum, column: disburse_amount }
+    denominator: { agg: count }
+    aliases: [件均放款额, 件均放款, 平均放款额, 单笔放款额]
+    owner: 汽车金融放款运营口径负责人
+    time_semantics: period
+    time_dimension: disburse_date
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom, pop]
+    subject_count_measure: subject_count__af_fct_disbursement
+
+  disbursement_amount:
+    code: A04
+    title: 放款金额
+    description: 统计期内的放款金额合计，按放款日期归属
+    type: sum
+    table: af_fct_disbursement
+    component: { agg: sum, column: disburse_amount }
+    aliases: [放款金额, 放款额, 放款规模, 投放金额]
+    owner: 汽车金融放款运营口径负责人
+    time_semantics: period
+    time_dimension: disburse_date
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom, pop]
+    subject_count_measure: subject_count__af_fct_disbursement
+
+  disbursement_count:
+    code: A05
+    title: 放款笔数
+    description: 统计期内的放款记录数，按放款日期归属
+    type: count
+    table: af_fct_disbursement
+    component: { agg: count }
+    aliases: [放款笔数, 放款件数, 放款量]
+    owner: 汽车金融放款运营口径负责人
+    time_semantics: period
+    time_dimension: disburse_date
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom, pop]
+    subject_count_measure: subject_count__af_fct_disbursement
+
+  outstanding_balance:
+    code: A06
+    title: 在贷余额
+    description: 账期月末的借据在贷余额合计。该指标为时点值，跨期不可累加，查询时间只能落在单个账期月或按月分组
+    type: sum
+    table: af_fct_loan_snapshot
+    component: { agg: sum, column: outstanding_balance }
+    aliases: [在贷余额, 贷款余额, 余额]
+    owner: 汽车金融贷后资产质量口径负责人
+    time_semantics: point_in_time
+    time_dimension: stat_month
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom]
+    subject_count_measure: subject_count__af_fct_loan_snapshot
+    cross_line_homonym: [余额]
+
+  active_borrower_count:
+    code: A07
+    title: 在贷户数
+    description: 账期月末仍有在贷余额的去重客户数。该指标为时点值，跨期不可累加
+    type: count_distinct
+    table: af_fct_loan_snapshot
+    component:
+      agg: count_distinct
+      column: customer_id
+      filters: [{ column: outstanding_balance, op: ">", value: 0 }]
+    aliases: [在贷户数, 在贷客户数, 户数, 客户数]
+    owner: 汽车金融贷后资产质量口径负责人
+    time_semantics: point_in_time
+    time_dimension: stat_month
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom]
+    subject_count_measure: subject_count__af_fct_loan_snapshot
+
+  fpd30_rate:
+    code: A08
+    title: FPD30 首逾率
+    description: 首期还款逾期超过 30 天的放款额占已过观察期放款额的比例，按放款日期归属。分母只含首期已过观察期的借据
+    type: ratio
+    table: af_fct_disbursement
+    numerator:
+      agg: sum
+      column: disburse_amount
+      filters: [{ column: fpd30_flag, op: "=", value: 1 }]
+    denominator:
+      agg: sum
+      column: disburse_amount
+      filters: [{ column: fpd30_observable, op: "=", value: 1 }]
+    aliases: [FPD30, FPD30首逾率, 首逾率, 首期逾期率]
+    owner: 汽车金融贷后资产质量口径负责人
+    time_semantics: period
+    time_dimension: disburse_date
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom, pop]
+    subject_count_measure: subject_count__af_fct_disbursement
+
+  m1_plus_overdue_rate:
+    code: A09
+    title: M1+ 逾期率
+    description: 逾期 1 天及以上的在贷余额占在贷余额的比例。该指标为时点值，跨期不可累加
+    type: ratio
+    table: af_fct_loan_snapshot
+    numerator:
+      agg: sum
+      column: outstanding_balance
+      filters: [{ column: overdue_stage_level, op: ">=", value: 1 }]
+    denominator: { agg: sum, column: outstanding_balance }
+    aliases: [M1+逾期率, 早期逾期率, 逾期率]
+    owner: 汽车金融贷后资产质量口径负责人
+    time_semantics: point_in_time
+    time_dimension: stat_month
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom]
+    subject_count_measure: subject_count__af_fct_loan_snapshot
+    ambiguous_with: [m3_plus_overdue_rate, npl_90_rate]
+    cross_line_homonym: [逾期率]
+
+  m3_plus_overdue_rate:
+    code: A10
+    title: M3+ 逾期率
+    description: 逾期 61 天及以上（逾期阶段不低于 M3）的在贷余额占在贷余额的比例。与 90+ 不良率阈值不同，使用前需澄清。该指标为时点值，跨期不可累加
+    type: ratio
+    table: af_fct_loan_snapshot
+    numerator:
+      agg: sum
+      column: outstanding_balance
+      filters: [{ column: overdue_stage_level, op: ">=", value: 3 }]
+    denominator: { agg: sum, column: outstanding_balance }
+    aliases: [M3+逾期率, M3+不良率, 逾期率, 不良率]
+    owner: 汽车金融贷后资产质量口径负责人
+    time_semantics: point_in_time
+    time_dimension: stat_month
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom]
+    subject_count_measure: subject_count__af_fct_loan_snapshot
+    ambiguous_with: [m1_plus_overdue_rate, npl_90_rate]
+    cross_line_homonym: [逾期率, 不良率]
+
+  m0_m1_migration_rate:
+    code: A11
+    title: M0 到 M1 迁徙率
+    description: 上月正常的借据本月迁入 M1 的余额，除以上月正常借据的上月余额。该指标为时点值，跨期不可累加
+    type: ratio
+    table: af_fct_loan_snapshot
+    numerator:
+      agg: sum
+      column: outstanding_balance
+      filters:
+        - { column: overdue_stage_level, op: "=", value: 1 }
+        - { column: prev_stage_level, op: "=", value: 0 }
+    denominator:
+      agg: sum
+      column: prev_balance
+      filters: [{ column: prev_stage_level, op: "=", value: 0 }]
+    aliases: [M0到M1迁徙率, 正常转逾期迁徙率, 迁徙率, 滚动率]
+    owner: 汽车金融贷后资产质量口径负责人
+    time_semantics: point_in_time
+    time_dimension: stat_month
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom]
+    subject_count_measure: subject_count__af_fct_loan_snapshot
+
+  vintage_m3_rate:
+    code: A12
+    title: vintage M3+ 不良率
+    description: 某放款月份队列中曾达到 M3+ 的借据放款额，占该队列放款额的比例。分子分母都用放款额，已结清与已核销借据仍留在分子分母中，曲线不受余额自然下降影响。队列本身就是时间，不支持同比环比
+    type: ratio
+    table: af_fct_loan_snapshot
+    numerator:
+      agg: sum
+      column: cohort_origination_amount
+      filters: [{ column: ever_m3_flag, op: "=", value: 1 }]
+    denominator: { agg: sum, column: cohort_origination_amount }
+    aliases: [vintage, vintage不良率, 账龄不良率, 队列不良率]
+    owner: 汽车金融贷后资产质量口径负责人
+    time_semantics: cohort
+    time_dimension: cohort_month
+    default_time: { token: last_n_months, n: 12 }
+    max_range_days: 1100
+    cohort_dimension: { cohort: cohort_month, age: mob }
+    subject_count_measure: subject_count__af_fct_loan_snapshot
+
+  recovery_rate:
+    code: A13
+    title: 回收率
+    description: 当月回收额占月初逾期余额的比例，分母为上月逾期余额。分子可加、分母不可加，所以按时点值处理，跨期不可累加
+    type: ratio
+    table: af_fct_loan_snapshot
+    numerator: { agg: sum, column: recovered_amount }
+    denominator: { agg: sum, column: prev_overdue_balance }
+    aliases: [回收率, 逾期回收率, 催回率]
+    owner: 汽车金融贷后资产质量口径负责人
+    time_semantics: point_in_time
+    time_dimension: stat_month
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom]
+    subject_count_measure: subject_count__af_fct_loan_snapshot
+
+  npl_90_rate:
+    code: A14
+    title: 90+ 不良率
+    description: 逾期 91 天及以上（逾期阶段不低于 M4）的在贷余额占在贷余额的比例，与监管不良贷款口径对齐。与 M3+ 逾期率阈值不同，使用前需澄清。该指标为时点值，跨期不可累加
+    type: ratio
+    table: af_fct_loan_snapshot
+    numerator:
+      agg: sum
+      column: outstanding_balance
+      filters: [{ column: overdue_stage_level, op: ">=", value: 4 }]
+    denominator: { agg: sum, column: outstanding_balance }
+    aliases: [90+不良率, 不良贷款率, 逾期率, 不良率]
+    owner: 汽车金融贷后资产质量口径负责人
+    time_semantics: point_in_time
+    time_dimension: stat_month
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom]
+    subject_count_measure: subject_count__af_fct_loan_snapshot
+    ambiguous_with: [m1_plus_overdue_rate, m3_plus_overdue_rate]
+    cross_line_homonym: [逾期率, 不良率]

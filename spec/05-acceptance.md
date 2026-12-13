@@ -2,7 +2,7 @@
 
 版本：0.1。验收项状态只用：未验证、通过、未通过。只有真实执行证据能把项标为通过；任务状态的推进见 `04-tasks.md`。
 
-本文件目前只记录第 1 轮（T01–T04）。后续各轮随实施追加。
+本文件记录第 1 轮（T01–T04、T28、T29）与第 2 轮已验收的部分。后续各轮随实施追加。
 
 ## 按任务验收
 
@@ -17,6 +17,12 @@
 | AC-R1-07 | T28 / 03 第 1.5 节 | 稽核三张事实表与 `pc_dim_part` 的列、约束与 1.5 节清单核对；原有 8 张表未被改动 | 见下 | 通过 |
 | AC-R1-08 | T29 / 03 第 1.5 节末段、1.7 节 | 守恒与自洽 SQL；标志列按 1.7 规则重算；原有五张事实表校验和 | 见下，违规数全为 0，校验和一致 | 通过 |
 | AC-R1-09 | T29 / 业务合理性 | 注入的四类异常画像能否被 B08–B15 看到；底噪是否合理；规则阈值是否可接受 | 见下「待人工确认」；用户于 2026-12-13 暂时确认通过，遗留判断点保留在 06 的 Q18 与记录中 | 通过 |
+| AC-R2-01 | T05 / 03 第 1.1、1.2、1.4 节 | 加载合同目录，输出成员清单；与 1.4 登记表逐条对照 | 29 个度量（A 14、B 15）、8 个内部主体计数、29 条全部类型合法 | 通过 |
+| AC-R2-02 | T05 / M1 meta 完整性 | 每个度量的 `owner`、`time_semantics`、`subject_count_measure` 非空；cohort 类有队列维度、compare 为空 | 清单逐行输出，C01–C03 全部通过；空 owner 在加载阶段被拒 | 通过 |
+| AC-R2-03 | T05 / 03 第 1.2、1.3 节 | 无 SQL 公式、无跨线引用、关联至多一跳、跨线同名成对 | C05–C08 通过；构造的 8 个反例全部失败，报出具体成员名 | 通过 |
+| AC-R2-04 | T05 / 02 部署形态 | 合同引用的每个表、列、关联键、值词典来源对照 `askdata_dw` 真实结构（用 `askdata_dw_ro`） | W01 通过，数仓表与合同声明双向一致，列类型与过滤字面量类型匹配 | 通过 |
+| AC-R2-05 | T05 / 工程规范 | `make lint`（ruff、mypy strict、sqlfluff、shellcheck） | 全部通过 | 通过 |
+| AC-R2-06 | T05 / Q16 | 29 个度量的 `description` 措辞与 `owner` 署名由口径负责人确认 | 当前 `owner` 是占位角色，`description` 为实施者按 1.4 写出，尚无人签字 | 未验证 |
 
 ## 验收记录
 
@@ -152,3 +158,48 @@ vintage 矩阵（队列月 × MOB 的 M3+ 率 %，分子为曾达 M3+ 的借据�
 - `/readyz` 在运行期间某个库断开时返回 503 的路径，只有代码，没有实测（启动期失败已实测）。
 - uvicorn 自己的启动日志（`Started server process` 等）不是 JSON 格式，原因是它们在日志配置生效之前输出。
 - `pre-commit` 的远程钩子在本机无法实跑，以 `make lint` 为准。
+
+## 第 2 轮验收记录（T05）
+
+代码版本：工作区未提交状态。执行环境：开发机连 mini 上的 `askdata_dw`，只用只读角色。无模型参与。
+
+### AC-R2-01 / 02：加载与成员清单
+
+命令：`uv run python -m askdata.contract`，退出码 0。输出摘要：
+
+- 合同版本 0.1.0。
+- `auto_finance`：表 4、关联 1、维度 16、度量 14、内部主体计数 3。
+- `parts_credit`：表 8、关联 2、维度 13、度量 15、内部主体计数 5。
+- 每个度量一行，列出编号、名字、类型、时间语义、`owner`、`subject_count_measure`，29 行 `owner` 与 `subject_count` 均非空。
+- 类型分布符合 1.4：`count`/`sum`/`count_distinct`/`ratio` 与唯一的具名函数 B07（`dso`）。
+
+### AC-R2-03：反例（改坏一处，检查必须失败并报出成员名）
+
+| 场景 | 实际输出 |
+|---|---|
+| `owner` 留空 | 加载失败，`measures.credit_limit_total.owner: String should have at least 1 character` |
+| 去掉 B05 的跨线同名标注 | C05 失败，`ar_overdue_90_share: 别名「逾期率」在另一条业务线也出现，未登记 cross_line_homonym`（「不良率」同） |
+| vintage 登记同比 | C03 失败，`vintage_m3_rate: cohort 类度量的 compare 必须为空` |
+| 分量列写成表达式 `disburse_amount * 1.0` | 加载失败，`measures.avg_disbursement.numerator.column: String should match pattern '^[a-z][a-z0-9_]*$'` |
+| 描述里混入 `sum(disburse_amount)` | C08 失败，`disbursement_amount.description: 疑似 SQL 片段「sum(」` |
+| 备件度量引用车贷表 | C02 失败，`credit_limit_total: 跨线引用：parts_credit 的成员引用了 auto_finance 的表 af_fct_loan_snapshot` |
+| A14 取消对 A10 的 `ambiguous_with` | C04 失败，`npl_90_rate: ambiguous_with 与 m3_plus_overdue_rate 不对称` 等三条 |
+| 列名写错（`--warehouse`） | W01 失败，`disbursement_amount.component: af_fct_disbursement 没有列 disburse_amt` |
+
+八个场景退出码均为 1。
+
+### AC-R2-04：数仓对照
+
+命令：`uv run python -m askdata.contract --warehouse`，C01–C09 与 W01 全部 PASS，退出码 0。W01 覆盖：表存在、主键与主体列存在、分量列与过滤列存在、`sum` 只作用于数值列、过滤字面量类型与列类型匹配、时间维度是日期列、关联键两侧类型一致、维度取法与值词典来源存在、数仓里没有合同未声明的表。
+
+### 落合同时发现并处理的问题
+
+1. 1.4 只要求 A10 与 A14 互为 `ambiguous_with`，但 A09 的自然别名也含「逾期率」。只登记两者会让用户说「逾期率」时静默选中 A09。已把 A09、A10、A14 登记为两两互指，写入 03 的 1.4 节。检查 C04 把这类遗漏变成发布失败。
+2. 「余额」在 A06 与 B03 上跨线同名，1.4 的同名表有但此前没有机器检查，现在由 C05 强制。
+3. B06 回款率原拟别名含「回收率」，与 A13 跨线同名但口径不同，已删去该别名而不是再增加一对同名登记。
+4. 维度「账龄」也跨线同名（`mob` 与 `aging_bucket`），维度没有 `cross_line_homonym` 字段，M1 文档已明确：维度同名不单独强制澄清，业务线由度量决定。
+
+### 未验证项
+
+- 描述措辞与 `owner` 署名（AC-R2-06，Q16）。
+- 编译器还不存在，合同能否被编译成正确 SQL 要到 T08 才能验证；M1 的「单度量可执行」检查届时补上。

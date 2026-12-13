@@ -1,0 +1,463 @@
+# 主线 B：汽车备件。度量清单依据 spec/03-contracts.md 1.4，稽核标志规则见 1.7
+# owner 为占位角色，待落到具体负责人（Q16）；稽核阈值待确认（Q18）
+# 稽核类指标里的「疑似」「异常」都是规则命中，不是核查结论
+line: parts_credit
+
+tables:
+  pc_dim_dealer:
+    { kind: dim, grain: 经销商, key: dealer_id }
+  pc_dim_part:
+    { kind: dim, grain: 配件, key: part_id }
+  pc_dim_part_category:
+    { kind: dim, grain: 配件品类, key: part_category }
+  pc_fct_dealer_snapshot:
+    { kind: fact, grain: 经销商 x 账期月, subject_column: dealer_id }
+  pc_fct_ar_snapshot:
+    { kind: fact, grain: 应收 x 账期月, subject_column: dealer_id }
+  pc_fct_part_stock_move:
+    { kind: fact, grain: 经销商 x 配件 x 账期月, subject_column: dealer_id }
+  pc_fct_work_order:
+    { kind: fact, grain: 维修工单, subject_column: dealer_id }
+  pc_fct_shipment:
+    { kind: fact, grain: 发货流向, subject_column: dealer_id }
+
+joins:
+  dealer:
+    fact_tables:
+      - pc_fct_dealer_snapshot
+      - pc_fct_ar_snapshot
+      - pc_fct_part_stock_move
+      - pc_fct_work_order
+      - pc_fct_shipment
+    key: dealer_id
+    to_table: pc_dim_dealer
+    to_key: dealer_id
+  part:
+    fact_tables: [pc_fct_part_stock_move, pc_fct_shipment]
+    key: part_id
+    to_table: pc_dim_part
+    to_key: part_id
+
+dimensions:
+  dealer_grade:
+    title: 经销商等级
+    description: 经销商的信用等级，A 最优、D 最差
+    aliases: [经销商等级, 经销商评级, 评级]
+    columns:
+      pc_fct_dealer_snapshot: { join: dealer, column: dealer_grade }
+      pc_fct_ar_snapshot: { join: dealer, column: dealer_grade }
+      pc_fct_part_stock_move: { join: dealer, column: dealer_grade }
+      pc_fct_work_order: { join: dealer, column: dealer_grade }
+      pc_fct_shipment: { join: dealer, column: dealer_grade }
+    value_source: { table: pc_dim_dealer, column: dealer_grade }
+
+  org_region:
+    title: 授权大区
+    description: 经销商的授权销售大区，取自经销商维表
+    aliases: [大区, 区域, 授权区域, 授权大区]
+    columns:
+      pc_fct_dealer_snapshot: { join: dealer, column: org_region }
+      pc_fct_ar_snapshot: { join: dealer, column: org_region }
+      pc_fct_part_stock_move: { join: dealer, column: org_region }
+      pc_fct_work_order: { join: dealer, column: org_region }
+      pc_fct_shipment: { join: dealer, column: org_region }
+    value_source: { table: pc_dim_dealer, column: org_region }
+
+  province:
+    title: 经销商省份
+    description: 经销商所在省份，取自经销商维表
+    aliases: [省份, 经销商省份]
+    columns:
+      pc_fct_dealer_snapshot: { join: dealer, column: province }
+      pc_fct_ar_snapshot: { join: dealer, column: province }
+      pc_fct_part_stock_move: { join: dealer, column: province }
+      pc_fct_work_order: { join: dealer, column: province }
+      pc_fct_shipment: { join: dealer, column: province }
+    value_source: { table: pc_dim_dealer, column: province }
+
+  dealer_name:
+    title: 经销商名称
+    description: 单个经销商。按它分组的结果等同经销商明细，最小聚合粒度下不可展示，只用于识别并拒答经销商级名单类问题
+    aliases: [经销商, 经销商名称, 哪些经销商, 哪几家经销商]
+    grain: individual
+    columns:
+      pc_fct_dealer_snapshot: { join: dealer, column: dealer_name }
+      pc_fct_ar_snapshot: { join: dealer, column: dealer_name }
+      pc_fct_part_stock_move: { join: dealer, column: dealer_name }
+      pc_fct_work_order: { join: dealer, column: dealer_name }
+      pc_fct_shipment: { join: dealer, column: dealer_name }
+
+  part_category:
+    title: 配件品类
+    description: 备件所属品类
+    aliases: [配件品类, 备件品类, 品类, 配件类别]
+    columns:
+      pc_fct_ar_snapshot: part_category
+      pc_fct_part_stock_move: part_category
+      pc_fct_work_order: part_category
+      pc_fct_shipment: part_category
+    value_source: { table: pc_dim_part_category, column: part_category }
+
+  part_name:
+    title: 配件名称
+    description: 具体配件，取自配件维表
+    aliases: [配件, 配件名称, 备件名称, 零件]
+    columns:
+      pc_fct_part_stock_move: { join: part, column: part_name }
+      pc_fct_shipment: { join: part, column: part_name }
+    value_source: { table: pc_dim_part, column: part_name }
+
+  is_watchlist:
+    title: 是否关注件
+    description: 关注件是业务维护的高价值、易转售重点配件清单
+    aliases: [关注件, 是否关注件, 重点配件]
+    columns:
+      pc_fct_part_stock_move: is_watchlist
+      pc_fct_shipment: is_watchlist
+    value_labels: { "0": 非关注件, "1": 关注件 }
+
+  term_type:
+    title: 账期类型
+    description: 应收账期天数档位，起算点为发货日，无宽限期
+    aliases: [账期, 账期类型, 账期档]
+    columns:
+      pc_fct_ar_snapshot: term_type
+    value_source: { table: pc_fct_ar_snapshot, column: term_type }
+    value_labels: { "30": 30 天, "60": 60 天, "90": 90 天 }
+
+  aging_bucket:
+    title: 超期账龄桶
+    description: 应收超过账期天数的分档
+    aliases: [超期账龄, 超期账龄桶, 账龄桶, 账龄]
+    columns:
+      pc_fct_ar_snapshot: aging_bucket
+    value_source: { table: pc_fct_ar_snapshot, column: aging_bucket }
+    value_labels:
+      not_overdue: 未超期
+      "1-30": 超期 1 到 30 天
+      "31-60": 超期 31 到 60 天
+      "61-90": 超期 61 到 90 天
+      "90+": 超期 90 天以上
+
+  repair_type:
+    title: 维修类型
+    description: 工单的维修类型
+    aliases: [维修类型, 工单类型]
+    columns:
+      pc_fct_work_order: repair_type
+    value_source: { table: pc_fct_work_order, column: repair_type }
+    value_labels: { warranty: 保内索赔, paid: 客户自费, internal: 内部返修 }
+
+  vehicle_model:
+    title: 车型
+    description: 维修车辆的车型
+    aliases: [车型, 维修车型]
+    columns:
+      pc_fct_work_order: vehicle_model
+    value_source: { table: pc_fct_work_order, column: vehicle_model }
+
+  dest_type:
+    title: 收货方类型
+    description: 厂家发货的收货方类型，未登记的收货方属于异常流向
+    aliases: [收货方类型, 收货方, 去向类型]
+    columns:
+      pc_fct_shipment: dest_type
+    value_source: { table: pc_fct_shipment, column: dest_type }
+    value_labels:
+      dealer: 本店
+      sub_outlet: 登记二级网点
+      other_dealer: 其他经销商
+      unregistered: 未登记
+
+  dest_region:
+    title: 实际收货区域
+    description: 发货单实际收货的区域，与授权大区不一致即为跨区
+    aliases: [收货区域, 实际收货区域, 去向区域]
+    columns:
+      pc_fct_shipment: dest_region
+    value_source: { table: pc_fct_shipment, column: dest_region }
+
+measures:
+  credit_limit_total:
+    code: B01
+    title: 授信额度总量
+    description: 账期月末经销商授信额度合计。额度是经销商级属性，取自经销商月快照。该指标为时点值，跨期不可累加
+    type: sum
+    table: pc_fct_dealer_snapshot
+    component: { agg: sum, column: credit_limit }
+    aliases: [授信额度总量, 授信额度, 额度总量, 总额度]
+    owner: 备件额度管理口径负责人
+    time_semantics: point_in_time
+    time_dimension: stat_month
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom]
+    subject_count_measure: subject_count__pc_fct_dealer_snapshot
+
+  limit_utilization:
+    code: B02
+    title: 额度占用率
+    description: 账期月末已用额度占授信额度的比例，取自经销商月快照。该指标为时点值，跨期不可累加
+    type: ratio
+    table: pc_fct_dealer_snapshot
+    numerator: { agg: sum, column: used_limit }
+    denominator: { agg: sum, column: credit_limit }
+    aliases: [额度占用率, 额度使用率, 授信占用率]
+    owner: 备件额度管理口径负责人
+    time_semantics: point_in_time
+    time_dimension: stat_month
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom]
+    subject_count_measure: subject_count__pc_fct_dealer_snapshot
+
+  ar_balance:
+    code: B03
+    title: 应收账款余额
+    description: 账期月末的应收账款余额合计。该指标为时点值，跨期不可累加
+    type: sum
+    table: pc_fct_ar_snapshot
+    component: { agg: sum, column: ar_balance }
+    aliases: [应收账款余额, 应收余额, 应收账款, 余额]
+    owner: 备件应收风控口径负责人
+    time_semantics: point_in_time
+    time_dimension: stat_month
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom]
+    subject_count_measure: subject_count__pc_fct_ar_snapshot
+    cross_line_homonym: [余额]
+
+  ar_overdue_balance:
+    code: B04
+    title: 超期应收余额
+    description: 账期月末已超过账期的应收余额合计，账期起算点为发货日，无宽限期。该指标为时点值，跨期不可累加
+    type: sum
+    table: pc_fct_ar_snapshot
+    component:
+      agg: sum
+      column: ar_balance
+      filters: [{ column: overdue_days, op: ">", value: 0 }]
+    aliases: [超期应收余额, 超期应收, 逾期应收]
+    owner: 备件应收风控口径负责人
+    time_semantics: point_in_time
+    time_dimension: stat_month
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom]
+    subject_count_measure: subject_count__pc_fct_ar_snapshot
+
+  ar_overdue_90_share:
+    code: B05
+    title: 超期 90 天以上占比
+    description: 超期 90 天及以上的应收余额占应收账款余额的比例。该指标为时点值，跨期不可累加
+    type: ratio
+    table: pc_fct_ar_snapshot
+    numerator:
+      agg: sum
+      column: ar_balance
+      filters: [{ column: overdue_days, op: ">=", value: 90 }]
+    denominator: { agg: sum, column: ar_balance }
+    aliases: [超期90天以上占比, 超期占比, 逾期率, 不良率]
+    owner: 备件应收风控口径负责人
+    time_semantics: point_in_time
+    time_dimension: stat_month
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom]
+    subject_count_measure: subject_count__pc_fct_ar_snapshot
+    cross_line_homonym: [逾期率, 不良率]
+
+  collection_rate:
+    code: B06
+    title: 回款率
+    description: 当月实际回款额占当月到期应收额的比例，按账期月累计
+    type: ratio
+    table: pc_fct_ar_snapshot
+    numerator: { agg: sum, column: settled_amount_in_month }
+    denominator: { agg: sum, column: due_amount_in_month }
+    aliases: [回款率, 到期回款率]
+    owner: 备件应收风控口径负责人
+    time_semantics: period
+    time_dimension: stat_month
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom, pop]
+    subject_count_measure: subject_count__pc_fct_ar_snapshot
+
+  dso:
+    code: B07
+    title: DSO 平均回款天数
+    description: 期末应收余额除以期间发货额，再乘以区间天数。区间天数来自解析后的时间，不来自任何列。该指标为时点值，跨期不可累加
+    type: function
+    table: pc_fct_ar_snapshot
+    function: dso
+    components:
+      ending_balance: { agg: sum, column: ar_balance }
+      period_amount: { agg: sum, column: shipped_amount_in_month }
+    aliases: [DSO, 平均回款天数, 应收周转天数]
+    owner: 备件应收风控口径负责人
+    time_semantics: point_in_time
+    time_dimension: stat_month
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom]
+    subject_count_measure: subject_count__pc_fct_ar_snapshot
+
+  external_purchase_share:
+    code: B08
+    title: 外采金额占比
+    description: 经销商申报的非厂家渠道采购金额占采购总额的比例。外采来自经销商进销存自行申报，隐瞒不报的部分看不到，所以该占比是下限而不是真实外采比例
+    type: ratio
+    table: pc_fct_part_stock_move
+    numerator: { agg: sum, column: external_purchase_amount }
+    denominator: { agg: sum, column: purchase_amount }
+    aliases: [外采金额占比, 外采占比, 外采比例]
+    owner: 备件稽核口径负责人
+    time_semantics: period
+    time_dimension: stat_month
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom, pop]
+    subject_count_measure: subject_count__pc_fct_part_stock_move
+
+  outsource_resale_amount:
+    code: B09
+    title: 外采外销疑似金额
+    description: 命中外采外销规则的进销存记录上的外销金额。规则为当月外采数量不低于 3 件且外销数量不低于外采数量的一半，是规则命中不是核查结论
+    type: sum
+    table: pc_fct_part_stock_move
+    component:
+      agg: sum
+      column: outside_sale_amount
+      filters: [{ column: outsource_resale_flag, op: "=", value: 1 }]
+    aliases: [外采外销疑似金额, 外采外销金额, 外采转售金额]
+    owner: 备件稽核口径负责人
+    time_semantics: period
+    time_dimension: stat_month
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom, pop]
+    subject_count_measure: subject_count__pc_fct_part_stock_move
+
+  watchlist_usage_deviation:
+    code: B10
+    title: 关注件用量偏离度
+    description: 关注件实际领用量除以基准用量，1.0 表示与基准持平，大于 1 表示用量偏高。基准用量为工单数乘以配件每单标准用量，由数仓维护
+    type: ratio
+    table: pc_fct_part_stock_move
+    numerator:
+      agg: sum
+      column: repair_usage_qty
+      filters: [{ column: is_watchlist, op: "=", value: 1 }]
+    denominator:
+      agg: sum
+      column: baseline_usage_qty
+      filters: [{ column: is_watchlist, op: "=", value: 1 }]
+    aliases: [关注件用量偏离度, 用量偏离度, 关注件用量偏离]
+    owner: 备件稽核口径负责人
+    time_semantics: period
+    time_dimension: stat_month
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom, pop]
+    subject_count_measure: subject_count__pc_fct_part_stock_move
+
+  watchlist_anomaly_dealer_count:
+    code: B11
+    title: 关注件用量异常经销商数
+    description: 当月存在关注件用量异常的去重经销商数。异常规则为领用量不低于基准用量 2 倍且超出基准至少 5 件，是规则命中不是核查结论
+    type: count_distinct
+    table: pc_fct_part_stock_move
+    component:
+      agg: count_distinct
+      column: dealer_id
+      filters:
+        - { column: is_watchlist, op: "=", value: 1 }
+        - { column: usage_anomaly_flag, op: "=", value: 1 }
+    aliases: [关注件用量异常经销商数, 用量异常经销商数, 关注件异常经销商数]
+    owner: 备件稽核口径负责人
+    time_semantics: period
+    time_dimension: stat_month
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom, pop]
+    subject_count_measure: subject_count__pc_fct_part_stock_move
+
+  suspected_fake_order_count:
+    code: B12
+    title: 疑似虚假工单数
+    description: 命中虚假工单规则的工单数，规则为同车同品类 30 天内重复维修、同店同一小时集中创建 8 张及以上、用料与车型适配不符三者任一，是规则命中不是核查结论
+    type: count
+    table: pc_fct_work_order
+    component:
+      agg: count
+      filters: [{ column: suspected_fake_flag, op: "=", value: 1 }]
+    aliases: [疑似虚假工单数, 虚假工单数, 可疑工单数]
+    owner: 备件稽核口径负责人
+    time_semantics: period
+    time_dimension: create_date
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom, pop]
+    subject_count_measure: subject_count__pc_fct_work_order
+
+  suspected_fake_order_share:
+    code: B13
+    title: 疑似虚假工单占比
+    description: 命中虚假工单规则的工单数占工单总数的比例，是规则命中不是核查结论。与异常流向发货占比容易混淆，使用前需澄清
+    type: ratio
+    table: pc_fct_work_order
+    numerator:
+      agg: count
+      filters: [{ column: suspected_fake_flag, op: "=", value: 1 }]
+    denominator: { agg: count }
+    aliases: [疑似虚假工单占比, 虚假工单率, 可疑工单占比, 异常占比, 可疑比例]
+    owner: 备件稽核口径负责人
+    time_semantics: period
+    time_dimension: create_date
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom, pop]
+    subject_count_measure: subject_count__pc_fct_work_order
+    ambiguous_with: [abnormal_flow_share]
+
+  abnormal_flow_amount:
+    code: B14
+    title: 异常流向发货金额
+    description: 命中异常流向规则的发货金额，规则为实际收货区域不等于经销商授权区域，或收货方未登记，是规则命中不是核查结论
+    type: sum
+    table: pc_fct_shipment
+    component:
+      agg: sum
+      column: ship_amount
+      filters: [{ column: abnormal_flow_flag, op: "=", value: 1 }]
+    aliases: [异常流向发货金额, 异常流向金额, 异常发货金额, 窜货金额]
+    owner: 备件稽核口径负责人
+    time_semantics: period
+    time_dimension: ship_date
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom, pop]
+    subject_count_measure: subject_count__pc_fct_shipment
+
+  abnormal_flow_share:
+    code: B15
+    title: 异常流向发货占比
+    description: 命中异常流向规则的发货金额占发货总额的比例，是规则命中不是核查结论。与疑似虚假工单占比容易混淆，使用前需澄清
+    type: ratio
+    table: pc_fct_shipment
+    numerator:
+      agg: sum
+      column: ship_amount
+      filters: [{ column: abnormal_flow_flag, op: "=", value: 1 }]
+    denominator: { agg: sum, column: ship_amount }
+    aliases: [异常流向发货占比, 异常流向占比, 异常占比, 可疑比例]
+    owner: 备件稽核口径负责人
+    time_semantics: period
+    time_dimension: ship_date
+    default_time: { token: last_month }
+    max_range_days: 400
+    compare: [yoy, mom, pop]
+    subject_count_measure: subject_count__pc_fct_shipment
+    ambiguous_with: [suspected_fake_order_share]
